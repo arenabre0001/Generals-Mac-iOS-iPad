@@ -1,1 +1,40 @@
 
+name: iOS Build Environment Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Check Xcode
+        run: |
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Check build tools
+        run: |
+          cmake --version
+          ninja --version
+          brew --version
+
+      - name: Check disk space
+        run: df -h /
+
+      - name: Check project files
+        run: |
+          test -f CMakePresets.json
+          test -f vcpkg.json
+          test -f ios/project.yml
+          test -f scripts/build/ios/package-ios-zh.sh
+          echo "Project files found."
+
