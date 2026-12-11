@@ -11,6 +11,8 @@ workflows:
         VULKAN_VERSION: "1.4.350.0"
 
     scripts:
+
+      # 1. Install build tools
       - name: Install build tools
         script: |
           set -euo pipefail
@@ -23,6 +25,10 @@ workflows:
           meson --version
           xcodebuild -version
 
+          command -v clang
+          command -v clang++
+
+      # 2. Setup vcpkg
       - name: Setup vcpkg
         script: |
           set -euo pipefail
@@ -31,7 +37,9 @@ workflows:
 
           if [ ! -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
             rm -rf "$VCPKG_ROOT"
+
             git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+
             "$VCPKG_ROOT/bootstrap-vcpkg.sh"
           fi
 
@@ -39,27 +47,95 @@ workflows:
 
           echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$CM_ENV"
 
-          echo "vcpkg ready: $VCPKG_ROOT"
+          echo "vcpkg ready."
 
+      # 3. Download and install Vulkan SDK
+      - name: Install Vulkan SDK
+        script: |
+          set -euo pipefail
+
+          VERSION="$VULKAN_VERSION"
+          WORK="$CM_BUILD_DIR/vulkan-installer"
+          SDK_ROOT="$HOME/VulkanSDK/$VERSION"
+          ZIP="$WORK/vulkansdk-macos-$VERSION.zip"
+
+          mkdir -p "$WORK"
+          mkdir -p "$HOME/VulkanSDK"
+
+          echo "Downloading Vulkan SDK $VERSION..."
+
+          curl -L --fail --retry 3 \
+            "https://sdk.lunarg.com/sdk/download/$VERSION/mac/vulkansdk-macos-$VERSION.zip" \
+            -o "$ZIP"
+
+          echo "Extracting Vulkan SDK..."
+
+          unzip -q "$ZIP" -d "$WORK"
+
+          APP="$(find "$WORK" -maxdepth 5 -type d \
+            -iname "vulkansdk-macos-$VERSION.app" \
+            -print -quit)"
+
+          if [ -z "$APP" ]; then
+            echo "ERROR: Vulkan installer app not found."
+            find "$WORK" -maxdepth 4 -print
+            exit 1
+          fi
+
+          INSTALLER="$(find "$APP/Contents/MacOS" \
+            -maxdepth 1 -type f -print -quit)"
+
+          if [ -z "$INSTALLER" ]; then
+            echo "ERROR: Vulkan installer executable missing."
+            exit 1
+          fi
+
+          chmod +x "$INSTALLER"
+
+          echo "Installing Vulkan core and iOS components..."
+
+          "$INSTALLER" \
+            --root "$SDK_ROOT" \
+            --accept-licenses \
+            --default-answer \
+            --confirm-command \
+            install \
+            com.lunarg.vulkan.core \
+            com.lunarg.vulkan.ios \
+            copy_only=1
+
+          echo "VULKAN_SDK=$SDK_ROOT/macOS" >> "$CM_ENV"
+
+          echo "Vulkan SDK installation finished."
+
+      # 4. Verify Vulkan SDK
       - name: Verify Vulkan SDK
         script: |
           set -euo pipefail
 
           SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
+          echo "Checking Vulkan headers..."
+
           if [ ! -f "$SDK/include/vulkan/vulkan.h" ]; then
-            echo "ERROR: Vulkan SDK headers not found: $SDK"
+            echo "ERROR: Vulkan headers not found."
+            find "$HOME/VulkanSDK" -name vulkan.h -print
             exit 1
           fi
 
+          echo "Checking iOS MoltenVK..."
+
           if [ ! -f "$SDK/lib/MoltenVK.xcframework/ios-arm64/libMoltenVK.a" ]; then
-            echo "ERROR: iOS MoltenVK library not found."
+            echo "ERROR: iOS MoltenVK static library not found."
+            find "$SDK" -iname '*MoltenVK*' -print
             exit 1
           fi
 
           echo "VULKAN_SDK=$SDK" >> "$CM_ENV"
-          echo "Vulkan SDK verified."
 
+          echo "Vulkan SDK verified successfully."
+
+      # 5. Prepare source and dependencies
       - name: Prepare source
         script: |
           set -euo pipefail
@@ -68,9 +144,16 @@ workflows:
 
           git submodule update --init --recursive references/fbraz3-dxvk
 
+          chmod +x scripts/build/ios/fetch-moltenvk.sh
+          chmod +x scripts/build/ios/stage-fonts.sh
+
           ./scripts/build/ios/fetch-moltenvk.sh
+
           ./scripts/build/ios/stage-fonts.sh
 
+          echo "Source preparation completed."
+
+      # 6. Configure Generals
       - name: Configure Generals
         script: |
           set -euo pipefail
@@ -81,14 +164,21 @@ workflows:
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
           test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          test -f "$VULKAN_SDK/include/vulkan/vulkan.h"
+
           command -v ninja
           command -v clang
           command -v clang++
+
+          echo "Configuring iOS Vulkan build..."
 
           rm -rf build/ios-vulkan
 
           cmake --preset ios-vulkan
 
+          echo "CMake configuration completed."
+
+      # 7. Compile Generals engine
       - name: Compile Generals Engine
         script: |
           set -euo pipefail
@@ -99,6 +189,9 @@ workflows:
             --target z_generals \
             --parallel 4
 
+          echo "Generals engine compilation completed."
+
+      # 8. Package unsigned IPA
       - name: Package Unsigned IPA
         script: |
           set -euo pipefail
@@ -108,7 +201,28 @@ workflows:
           export VCPKG_ROOT="$HOME/vcpkg"
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
+          echo "Locating dynamic MoltenVK framework..."
+
+          MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR" \
+            -type d \
+            -path '*/ios-arm64/MoltenVK.framework' \
+            -print -quit)"
+
+          if [ -z "$MOLTENVK_FRAMEWORK" ]; then
+            echo "ERROR: Dynamic MoltenVK framework not found."
+            find "$CM_BUILD_DIR" -iname '*MoltenVK*' -print
+            exit 1
+          fi
+
+          export GX_MOLTENVK="$MOLTENVK_FRAMEWORK"
+
+          echo "Packaging unsigned IPA..."
+
+          chmod +x scripts/build/ios/package-ios-unsigned.sh
+
           ./scripts/build/ios/package-ios-unsigned.sh
+
+          echo "Unsigned IPA packaging completed."
 
     artifacts:
       - GeneralsXZH-Dev-Unsigned.ipa
