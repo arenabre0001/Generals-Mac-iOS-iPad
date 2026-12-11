@@ -5,7 +5,6 @@ jobs:
   build-generals-ios:
     macos:
       xcode: "26.6"
-
     resource_class: m4pro.medium
 
     environment:
@@ -14,20 +13,23 @@ jobs:
     steps:
       - checkout
 
-      # 1. Install build tools
       - run:
           name: Install build tools
           command: |
             set -euo pipefail
 
+            echo "Fixing Homebrew certificate link..."
+            brew unlink ca-certificates || true
+
+            echo "Installing build tools..."
             brew install cmake ninja meson pkgconf glslang xcodegen
 
+            echo "Verifying build tools..."
             cmake --version
             ninja --version
             meson --version
             xcodebuild -version
 
-      # 2. Setup vcpkg
       - run:
           name: Setup vcpkg
           command: |
@@ -37,17 +39,13 @@ jobs:
 
             if [ ! -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
               rm -rf "$VCPKG_ROOT"
-
               git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
-
               "$VCPKG_ROOT/bootstrap-vcpkg.sh"
             fi
 
             test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-
             echo "vcpkg ready: $VCPKG_ROOT"
 
-      # 3. Download and install Vulkan SDK
       - run:
           name: Install Vulkan SDK
           command: |
@@ -58,22 +56,16 @@ jobs:
             SDK_ROOT="$HOME/VulkanSDK/$VERSION"
             ZIP="$WORK/vulkansdk-macos-$VERSION.zip"
 
-            mkdir -p "$WORK"
-            mkdir -p "$HOME/VulkanSDK"
-
-            echo "Downloading Vulkan SDK $VERSION..."
+            mkdir -p "$WORK" "$HOME/VulkanSDK"
 
             curl -fL --retry 3 \
               "https://sdk.lunarg.com/sdk/download/$VERSION/mac/vulkansdk-macos-$VERSION.zip" \
               -o "$ZIP"
 
-            echo "Extracting SDK..."
-
             unzip -q "$ZIP" -d "$WORK"
 
             APP="$(find "$WORK" -maxdepth 5 -type d \
-              -iname "vulkansdk-macos-$VERSION.app" \
-              -print -quit)"
+              -iname "vulkansdk-macos-$VERSION.app" -print -quit)"
 
             if [ -z "$APP" ]; then
               echo "ERROR: Vulkan installer app not found."
@@ -81,8 +73,7 @@ jobs:
               exit 1
             fi
 
-            INSTALLER="$(find "$APP/Contents/MacOS" \
-              -maxdepth 1 -type f -print -quit)"
+            INSTALLER="$(find "$APP/Contents/MacOS" -maxdepth 1 -type f -print -quit)"
 
             if [ -z "$INSTALLER" ]; then
               echo "ERROR: Vulkan installer executable missing."
@@ -103,7 +94,6 @@ jobs:
 
             echo "Vulkan SDK installation finished."
 
-      # 4. Verify Vulkan SDK
       - run:
           name: Verify Vulkan SDK
           command: |
@@ -125,7 +115,6 @@ jobs:
 
             echo "Vulkan SDK verified."
 
-      # 5. Prepare source
       - run:
           name: Prepare source
           command: |
@@ -143,7 +132,6 @@ jobs:
 
             echo "Source preparation completed."
 
-      # 6. Configure Generals
       - run:
           name: Configure Generals
           command: |
@@ -160,10 +148,8 @@ jobs:
             command -v clang++
 
             rm -rf build/ios-vulkan
-
             cmake --preset ios-vulkan
 
-      # 7. Compile engine
       - run:
           name: Compile Generals Engine
           no_output_timeout: 30m
@@ -174,7 +160,6 @@ jobs:
               --target z_generals \
               --parallel 4
 
-      # 8. Package unsigned IPA
       - run:
           name: Package Unsigned IPA
           command: |
@@ -189,15 +174,12 @@ jobs:
             fi
 
             chmod +x scripts/build/ios/package-ios-unsigned.sh
-
             ./scripts/build/ios/package-ios-unsigned.sh
 
-      # 9. Upload IPA artifact
       - store_artifacts:
           path: GeneralsXZH-Dev-Unsigned.ipa
           destination: GeneralsXZH-Dev-Unsigned.ipa
 
-      # 10. Upload engine artifact
       - store_artifacts:
           path: build/ios-vulkan/GeneralsMD/GeneralsXZH.app/GeneralsXZH
           destination: GeneralsXZH-engine
@@ -206,4 +188,3 @@ workflows:
   generals-ios-build:
     jobs:
       - build-generals-ios
-
