@@ -24,7 +24,6 @@ jobs:
             echo "Installing build tools..."
             brew install cmake ninja meson pkgconf glslang xcodegen
 
-            echo "Verifying build tools..."
             cmake --version
             ninja --version
             meson --version
@@ -167,6 +166,7 @@ jobs:
 
             export GX_MOLTENVK="$HOME/GeneralsX/MoltenVK/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
 
+            echo "Checking MoltenVK framework..."
             if [ ! -d "$GX_MOLTENVK" ]; then
               echo "ERROR: Dynamic MoltenVK framework missing."
               find "$HOME/GeneralsX/MoltenVK" -iname '*MoltenVK.framework' -print
@@ -175,6 +175,23 @@ jobs:
 
             chmod +x scripts/build/ios/package-ios-unsigned.sh
             ./scripts/build/ios/package-ios-unsigned.sh
+
+            echo "Searching for generated IPA..."
+            find . -type f -name "*.ipa" -print
+
+            IPA="$(find . -type f -name "GeneralsXZH-Dev-Unsigned.ipa" -print -quit)"
+
+            if [ -z "$IPA" ]; then
+              echo "ERROR: Unsigned IPA was not generated."
+              find build -maxdepth 8 -type d -name "*.app" -print || true
+              exit 1
+            fi
+
+            cp "$IPA" "$CIRCLE_WORKING_DIRECTORY/GeneralsXZH-Dev-Unsigned.ipa"
+
+            test -s "$CIRCLE_WORKING_DIRECTORY/GeneralsXZH-Dev-Unsigned.ipa"
+
+            echo "Unsigned IPA ready."
 
       - store_artifacts:
           path: GeneralsXZH-Dev-Unsigned.ipa
