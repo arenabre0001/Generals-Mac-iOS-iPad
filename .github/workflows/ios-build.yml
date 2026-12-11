@@ -1,5 +1,5 @@
 
-name: iOS Build Environment Check
+name: Build Generals iOS Engine
 
 on:
   workflow_dispatch:
@@ -8,33 +8,88 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  build:
     runs-on: macos-15
+    timeout-minutes: 120
+
+    env:
+      VULKAN_VERSION: 1.4.350.0
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Check Xcode
+      - name: Install build tools
         run: |
-          xcodebuild -version
-          xcode-select -p
+          brew install cmake ninja meson pkgconf
 
-      - name: Check build tools
+      - name: Install vcpkg
         run: |
-          cmake --version
-          ninja --version
-          brew --version
+          git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+          "$HOME/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> "$GITHUB_ENV"
 
-      - name: Check disk space
-        run: df -h /
-
-      - name: Check project files
+      - name: Download Vulkan SDK
         run: |
-          test -f CMakePresets.json
-          test -f vcpkg.json
-          test -f ios/project.yml
-          test -f scripts/build/ios/package-ios-zh.sh
-          echo "Project files found."
+          ZIP="$RUNNER_TEMP/vulkan-sdk.zip"
+          DEST="$RUNNER_TEMP/vulkan-sdk"
 
+          curl -fL \
+            "https://sdk.lunarg.com/sdk/download/${VULKAN_VERSION}/mac/vulkansdk-macos-${VULKAN_VERSION}.zip" \
+            -o "$ZIP"
+
+          mkdir -p "$DEST"
+          unzip -q "$ZIP" -d "$DEST"
+
+          APP="$(find "$DEST" -maxdepth 3 -type d -name '*.app' -print -quit)"
+
+          if [ -z "$APP" ]; then
+            echo "Vulkan installer app not found"
+            exit 1
+          fi
+
+          INSTALLER="$(find "$APP/Contents/MacOS" -maxdepth 1 -type f -perm -111 -print -quit)"
+
+          if [ -z "$INSTALLER" ]; then
+            echo "Vulkan installer executable not found"
+            exit 1
+          fi
+
+          "$INSTALLER" \
+            --root "$HOME/VulkanSDK/$VULKAN_VERSION" \
+            --accept-licenses \
+            --default-answer \
+            --confirm-command \
+            install com.lunarg.vulkan.ios copy_only=1
+
+          echo "VULKAN_SDK=$HOME/VulkanSDK/$VULKAN_VERSION/macOS" >> "$GITHUB_ENV"
+
+      - name: Verify Vulkan SDK
+        run: |
+          test -f "$VULKAN_SDK/include/vulkan/vulkan.h"
+          test -f "$VULKAN_SDK/lib/MoltenVK.xcframework/ios-arm64/libMoltenVK.a"
+          echo "Vulkan SDK ready"
+
+      - name: Fetch iOS dependencies
+        run: |
+          git submodule update --init --recursive references/fbraz3-dxvk
+          ./scripts/build/ios/fetch-moltenvk.sh
+          ./scripts/build/ios/stage-fonts.sh
+
+      - name: Configure iOS
+        run: |
+          cmake --preset ios-vulkan
+
+      - name: Compile Generals engine
+        run: |
+          cmake --build build/ios-vulkan --target z_generals --parallel 4
+
+      - name: Upload engine binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: generals-ios-engine
+          path: build/ios-vulkan/GeneralsMD/GeneralsXZH.app/GeneralsXZH
+          if-no-files-found: error
+          retention-days: 7
