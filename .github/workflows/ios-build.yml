@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: rig-generals-ios
+    runs-on: macos-26
     timeout-minutes: 120
 
     env:
