@@ -6,7 +6,7 @@ workflows:
     instance_type: mac_mini_m2
 
     environment:
-      xcode: latest
+      xcode: 26.6
       vars:
         VULKAN_VERSION: "1.4.350.0"
 
