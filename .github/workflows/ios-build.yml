@@ -23,7 +23,9 @@ jobs:
 
       - name: Install build tools
         run: |
-          brew install cmake ninja meson pkgconf
+          brew install cmake ninja meson pkgconf glslang
+          which glslangValidator
+          glslangValidator --version
 
       - name: Install vcpkg
         run: |
