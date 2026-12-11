@@ -20,6 +20,10 @@ jobs:
           command: |
             set -euo pipefail
 
+            # Unlink pre-installed formulae that cause linking conflicts when
+            # Homebrew re-installs them as transitive dependencies.
+            brew unlink ca-certificates 2>/dev/null || true
+
             brew install cmake ninja meson pkgconf glslang xcodegen
 
             cmake --version
