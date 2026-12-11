@@ -18,7 +18,6 @@ workflows:
           set -euo pipefail
 
           brew install cmake ninja meson pkgconf glslang xcodegen
-
           echo "Checking build tools..."
           cmake --version
           ninja --version
@@ -37,7 +36,6 @@ workflows:
 
           if [ ! -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
             rm -rf "$VCPKG_ROOT"
-
             git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
 
             "$VCPKG_ROOT/bootstrap-vcpkg.sh"
@@ -53,7 +51,6 @@ workflows:
       - name: Install Vulkan SDK
         script: |
           set -euo pipefail
-
           VERSION="$VULKAN_VERSION"
           WORK="$CM_BUILD_DIR/vulkan-installer"
           SDK_ROOT="$HOME/VulkanSDK/$VERSION"
@@ -69,7 +66,6 @@ workflows:
             -o "$ZIP"
 
           echo "Extracting Vulkan SDK..."
-
           unzip -q "$ZIP" -d "$WORK"
 
           APP="$(find "$WORK" -maxdepth 5 -type d \
@@ -84,7 +80,6 @@ workflows:
 
           INSTALLER="$(find "$APP/Contents/MacOS" \
             -maxdepth 1 -type f -print -quit)"
-
           if [ -z "$INSTALLER" ]; then
             echo "ERROR: Vulkan installer executable missing."
             exit 1
@@ -116,7 +111,6 @@ workflows:
           SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
           echo "Checking Vulkan headers..."
-
           if [ ! -f "$SDK/include/vulkan/vulkan.h" ]; then
             echo "ERROR: Vulkan headers not found."
             find "$HOME/VulkanSDK" -name vulkan.h -print
@@ -148,7 +142,6 @@ workflows:
           chmod +x scripts/build/ios/stage-fonts.sh
 
           ./scripts/build/ios/fetch-moltenvk.sh
-
           ./scripts/build/ios/stage-fonts.sh
 
           echo "Source preparation completed."
@@ -163,14 +156,23 @@ workflows:
           export VCPKG_ROOT="$HOME/vcpkg"
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
+          # Disable vcpkg binary cache.
+          # Force dependencies to be built for the current iOS target.
+          export VCPKG_BINARY_SOURCES=clear
+
           test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           test -f "$VULKAN_SDK/include/vulkan/vulkan.h"
+          test -f "cmake/triplets/arm64-ios.cmake"
 
           command -v ninja
           command -v clang
           command -v clang++
 
-          echo "Configuring iOS Vulkan build..."
+          echo "VCPKG_ROOT=$VCPKG_ROOT"
+          echo "VULKAN_SDK=$VULKAN_SDK"
+          echo "VCPKG_BINARY_SOURCES=$VCPKG_BINARY_SOURCES"
+
+          echo "Configuring clean iOS Vulkan build..."
 
           rm -rf build/ios-vulkan
 
@@ -202,7 +204,6 @@ workflows:
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
           echo "Locating dynamic MoltenVK framework..."
-
           MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR" \
             -type d \
             -path '*/ios-arm64/MoltenVK.framework' \
@@ -217,7 +218,6 @@ workflows:
           export GX_MOLTENVK="$MOLTENVK_FRAMEWORK"
 
           echo "Packaging unsigned IPA..."
-
           chmod +x scripts/build/ios/package-ios-unsigned.sh
 
           ./scripts/build/ios/package-ios-unsigned.sh
