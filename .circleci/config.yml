@@ -18,12 +18,20 @@ jobs:
           command: |
             set -euo pipefail
 
-            echo "Fixing Homebrew certificate link..."
+            echo "Updating Homebrew..."
+            brew update
+
+            echo "Checking Homebrew..."
+            brew --version
+            brew doctor || true
+
+            echo "Fixing certificate link..."
             brew unlink ca-certificates || true
 
             echo "Installing build tools..."
             brew install cmake ninja meson pkgconf glslang xcodegen
 
+            echo "Verifying build tools..."
             cmake --version
             ninja --version
             meson --version
@@ -57,10 +65,12 @@ jobs:
 
             mkdir -p "$WORK" "$HOME/VulkanSDK"
 
+            echo "Downloading Vulkan SDK..."
             curl -fL --retry 3 \
               "https://sdk.lunarg.com/sdk/download/$VERSION/mac/vulkansdk-macos-$VERSION.zip" \
               -o "$ZIP"
 
+            echo "Extracting Vulkan SDK..."
             unzip -q "$ZIP" -d "$WORK"
 
             APP="$(find "$WORK" -maxdepth 5 -type d \
@@ -119,6 +129,7 @@ jobs:
           command: |
             set -euo pipefail
 
+            echo "Initializing submodules..."
             git submodule update --init --recursive references/fbraz3-dxvk
 
             chmod +x scripts/build/ios/fetch-moltenvk.sh
@@ -126,7 +137,10 @@ jobs:
 
             export GX_MOLTENVK_ROOT="$HOME/GeneralsX/MoltenVK"
 
+            echo "Fetching MoltenVK..."
             ./scripts/build/ios/fetch-moltenvk.sh
+
+            echo "Staging fonts..."
             ./scripts/build/ios/stage-fonts.sh
 
             echo "Source preparation completed."
@@ -146,6 +160,7 @@ jobs:
             command -v clang
             command -v clang++
 
+            echo "Configuring CMake..."
             rm -rf build/ios-vulkan
             cmake --preset ios-vulkan
 
@@ -155,9 +170,12 @@ jobs:
           command: |
             set -euo pipefail
 
+            echo "Building Generals engine..."
             cmake --build build/ios-vulkan \
               --target z_generals \
               --parallel 4
+
+            echo "Engine compilation completed."
 
       - run:
           name: Package Unsigned IPA
@@ -173,6 +191,7 @@ jobs:
               exit 1
             fi
 
+            echo "Running unsigned IPA packaging..."
             chmod +x scripts/build/ios/package-ios-unsigned.sh
             ./scripts/build/ios/package-ios-unsigned.sh
 
