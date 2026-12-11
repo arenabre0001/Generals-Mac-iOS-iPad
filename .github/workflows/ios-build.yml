@@ -1,5 +1,5 @@
 
-name: Build Generals iOS Engine
+name: Build Generals iOS Dev IPA
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26
     timeout-minutes: 120
 
     env:
@@ -23,9 +23,8 @@ jobs:
 
       - name: Install build tools
         run: |
-          brew install cmake ninja meson pkgconf glslang
+          brew install cmake ninja meson pkgconf glslang xcodegen
           which glslangValidator
-          glslangValidator --version
 
       - name: Install vcpkg
         run: |
@@ -75,6 +74,8 @@ jobs:
           echo "Vulkan SDK ready"
 
       - name: Fetch iOS dependencies
+        env:
+          GX_MOLTENVK_ROOT: ${{ runner.temp }}/MoltenVK
         run: |
           git submodule update --init --recursive references/fbraz3-dxvk
           ./scripts/build/ios/fetch-moltenvk.sh
@@ -87,6 +88,21 @@ jobs:
       - name: Compile Generals engine
         run: |
           cmake --build build/ios-vulkan --target z_generals --parallel 4
+
+      - name: Package unsigned Dev IPA
+        env:
+          GX_MOLTENVK: ${{ runner.temp }}/MoltenVK/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework
+        run: |
+          chmod +x scripts/build/ios/package-ios-unsigned.sh
+          ./scripts/build/ios/package-ios-unsigned.sh
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: generals-ios-dev-unsigned-ipa
+          path: GeneralsXZH-Dev-Unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload engine binary
         uses: actions/upload-artifact@v4
