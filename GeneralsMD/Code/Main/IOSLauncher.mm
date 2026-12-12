@@ -12,6 +12,7 @@ static id<UIDocumentPickerDelegate> g_pickerDelegate;
 
 @interface GeneralsFolderPickerDelegate : NSObject <UIDocumentPickerDelegate>
 @property(nonatomic, copy) void (^completion)(NSURL *);
+@property(nonatomic, copy) void (^diagnostic)(NSString *);
 @end
 @implementation GeneralsFolderPickerDelegate
 - (void)finishPicker:(UIDocumentPickerViewController *)picker selectedURL:(NSURL *)url {
@@ -22,6 +23,11 @@ static id<UIDocumentPickerDelegate> g_pickerDelegate;
     // callback from a failed dismissal.
     NSLog(@"[GeneralsLauncher] Document picker callback: %@",
           url ? url.absoluteString : @"cancelled");
+    if (self.diagnostic) {
+        self.diagnostic(url
+            ? [NSString stringWithFormat:@"DIAGNOSTIK: CALLBACK DITERIMA — %@", url.lastPathComponent ?: @"folder"]
+            : @"DIAGNOSTIK: CALLBACK PEMBATALAN DITERIMA.");
+    }
 
     // Dismiss the document picker itself, not the launcher/presenter.
     // Process the selected URL only after UIKit completes the dismissal.
@@ -84,6 +90,7 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
 @property(nonatomic,strong) UILabel *baseLabel;
 @property(nonatomic,strong) UILabel *zhLabel;
 @property(nonatomic,strong) UILabel *status;
+@property(nonatomic,strong) UILabel *pickerDiagnostic;
 @property(nonatomic,strong) UIButton *start;
 @property(nonatomic,copy) void (^finish)(BOOL);
 - (void)refresh;
@@ -138,6 +145,9 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
     UILabel *saveHead=[self label:@"PATH DIREKTORI SAVE GAME" size:11 color:self.gold]; saveHead.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:saveHead];
     UILabel *savePath=[self label:SaveDirectory() size:10 color:[UIColor colorWithWhite:.78 alpha:1]]; savePath.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:savePath];
     self.status=[self label:@"" size:12 color:[UIColor colorWithRed:1 green:.61 blue:.18 alpha:1]]; self.status.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:self.status];
+    self.pickerDiagnostic=[self label:@"DIAGNOSTIK PICKER: belum dijalankan." size:10 color:[UIColor colorWithWhite:.72 alpha:1]];
+    self.pickerDiagnostic.textAlignment=NSTextAlignmentCenter;
+    [root addArrangedSubview:self.pickerDiagnostic];
     UIView *gap=[UIView new]; [root addArrangedSubview:gap]; [gap.heightAnchor constraintGreaterThanOrEqualToConstant:8].active=YES;
     self.start=[self button:@"START GAME" action:@selector(startGame)]; self.start.backgroundColor=[UIColor colorWithRed:.34 green:.39 blue:.20 alpha:1]; [root addArrangedSubview:self.start]; [self.start.heightAnchor constraintGreaterThanOrEqualToConstant:48].active=YES;
     UILabel *mark=[self label:@"Original Port by ammaarreshi" size:9 color:[UIColor colorWithWhite:.55 alpha:1]]; mark.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:mark];
@@ -148,17 +158,29 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
 - (void)pick:(NSString *)key {
     UIDocumentPickerViewController *p=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeFolder] asCopy:NO];
     p.delegate=g_pickerDelegate;
-    ((GeneralsFolderPickerDelegate *)g_pickerDelegate).completion=^(NSURL *u) {
+    GeneralsFolderPickerDelegate *delegate=(GeneralsFolderPickerDelegate *)g_pickerDelegate;
+    delegate.diagnostic=^(NSString *message) {
+        self.pickerDiagnostic.text=message;
+    };
+    delegate.completion=^(NSURL *u) {
         if (u) {
-            if (![u startAccessingSecurityScopedResource]) self.status.text=@"WARNING: iOS tidak memberikan akses folder.";
+            if (![u startAccessingSecurityScopedResource]) {
+                self.status.text=@"WARNING: iOS tidak memberikan akses folder.";
+                self.pickerDiagnostic.text=@"DIAGNOSTIK: callback masuk, tetapi akses folder ditolak.";
+            }
             else {
                 if ([key isEqualToString:kBaseKey]) { ReleaseFolder(self.baseFolder); self.baseFolder=u; }
                 else { ReleaseFolder(self.zhFolder); self.zhFolder=u; }
                 [g_accessURLs addObject:u]; SaveBookmark(u,key); [self refresh];
+                self.pickerDiagnostic.text=@"DIAGNOSTIK: folder diterima dan bookmark disimpan.";
             }
+        } else if (!self.pickerDiagnostic.text.length ||
+                   [self.pickerDiagnostic.text isEqualToString:@"DIAGNOSTIK: belum dijalankan."]) {
+            self.pickerDiagnostic.text=@"DIAGNOSTIK: picker dibatalkan tanpa URL folder.";
         }
         // The delegate explicitly dismisses only the picker before this callback runs.
     };
+    self.pickerDiagnostic.text=@"DIAGNOSTIK: picker dibuka — menunggu callback iOS...";
     [self presentViewController:p animated:YES completion:nil];
 }
 - (void)openBase { [self pick:kBaseKey]; }
