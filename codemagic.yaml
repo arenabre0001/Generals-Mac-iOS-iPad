@@ -16,8 +16,18 @@ workflows:
         script: |
           set -euo pipefail
 
-          brew update
+          echo "Checking Homebrew..."
+
+          if brew tap | grep -q '^homebrew/autoupdate$'; then
+            brew untap homebrew/autoupdate
+          fi
+
+          echo "Installing build tools..."
+
           brew install cmake ninja meson pkgconf glslang xcodegen
+
+          echo "Build tools installation completed."
+
 
       # 2. Setup vcpkg
       - name: Setup vcpkg
