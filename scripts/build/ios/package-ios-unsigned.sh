@@ -15,7 +15,6 @@ GAME_BIN="$BUILD_DIR/GeneralsMD/GeneralsXZH.app/GeneralsXZH"
 DERIVED="$IOS_DIR/build"
 
 echo "==> Checking engine"
-
 if [[ ! -f "$GAME_BIN" ]]; then
     echo "ERROR: Engine not found: $GAME_BIN"
     exit 1
@@ -60,11 +59,12 @@ cp "$GAME_BIN" "$APP/$APP_NAME"
 chmod +x "$APP/$APP_NAME"
 
 # Find the iOS-built runtime libraries dynamically.
+# -L follows symbolic links so versioned dylibs can be found.
 find_lib() {
     local name="$1"
     local result
 
-    result="$(find "$BUILD_DIR" -type f -name "$name" -print -quit)"
+    result="$(find -L "$BUILD_DIR" -type f -name "$name" -print -quit)"
 
     if [[ -z "$result" ]]; then
         echo "ERROR: Required library not found: $name"
@@ -77,7 +77,6 @@ find_lib() {
 echo "==> Embedding runtime libraries"
 
 mkdir -p "$APP/Frameworks"
-
 for name in \
     libdxvk_d3d8.0.dylib \
     libdxvk_d3d9.0.dylib \
@@ -139,7 +138,6 @@ ditto -c -k --sequesterRsrc --keepParent \
     "$ROOT/GeneralsXZH-Dev-Unsigned.ipa"
 
 echo "==> Checking IPA"
-
 unzip -t "$ROOT/GeneralsXZH-Dev-Unsigned.ipa"
 
 echo "========================================"
