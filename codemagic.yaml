@@ -11,6 +11,7 @@ workflows:
         VULKAN_VERSION: "1.4.350.0"
 
     scripts:
+
       # 1. Install build tools
       - name: Install Build Tools
         script: |
@@ -28,7 +29,6 @@ workflows:
 
           echo "Build tools installation completed."
 
-
       # 2. Setup vcpkg
       - name: Setup vcpkg
         script: |
@@ -44,7 +44,6 @@ workflows:
 
           echo "VCPKG_ROOT=$HOME/vcpkg" >> "$CM_ENV"
 
-       
       # 3. Install Vulkan SDK
       - name: Install Vulkan SDK
         script: |
@@ -150,29 +149,29 @@ workflows:
           path = Path("cmake/sdl3.cmake")
           source = path.read_text()
 
-          needle = "    FetchContent_MakeAvailable(SDL3_image)"
+          needle = " FetchContent_MakeAvailable(SDL3_image)"
 
           if source.count(needle) != 1:
               raise SystemExit(
                   "ERROR: SDL3_image FetchContent call not found exactly once."
               )
 
-          replacement = """    # Force SDL3_image itself to build as a shared library.
-              if(DEFINED BUILD_SHARED_LIBS)
-                  set(_GX_HAD_BUILD_SHARED_LIBS TRUE)
-                  set(_GX_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
-              else()
-                  set(_GX_HAD_BUILD_SHARED_LIBS FALSE)
-              endif()
+          replacement = """ # Force SDL3_image itself to build as a shared library.
+          if(DEFINED BUILD_SHARED_LIBS)
+              set(_GX_HAD_BUILD_SHARED_LIBS TRUE)
+              set(_GX_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+          else()
+              set(_GX_HAD_BUILD_SHARED_LIBS FALSE)
+          endif()
 
-              set(BUILD_SHARED_LIBS ON)
-              FetchContent_MakeAvailable(SDL3_image)
+          set(BUILD_SHARED_LIBS ON)
+          FetchContent_MakeAvailable(SDL3_image)
 
-              if(_GX_HAD_BUILD_SHARED_LIBS)
-                  set(BUILD_SHARED_LIBS "${_GX_SAVED_BUILD_SHARED_LIBS}")
-              else()
-                  unset(BUILD_SHARED_LIBS)
-              endif()"""
+          if(_GX_HAD_BUILD_SHARED_LIBS)
+              set(BUILD_SHARED_LIBS "${_GX_SAVED_BUILD_SHARED_LIBS}")
+          else()
+              unset(BUILD_SHARED_LIBS)
+          endif()"""
 
           source = source.replace(needle, replacement, 1)
           path.write_text(source)
@@ -191,6 +190,10 @@ workflows:
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
           export VCPKG_BINARY_SOURCES=clear
 
+          # Remove old build directory and old vcpkg libraries.
+          rm -rf build/ios-vulkan
+
+          # Configure again for iOS arm64.
           cmake --preset ios-vulkan
 
           echo "iOS CMake configuration completed."
@@ -205,6 +208,7 @@ workflows:
           cmake --build build/ios-vulkan \
             --target z_generals \
             --parallel 4
+
           echo "Generals engine compilation completed."
 
       # 8. Build SDL3_image runtime
@@ -288,7 +292,6 @@ workflows:
           echo "===== ALL RUNTIME LIBRARIES FOUND ====="
 
           chmod +x scripts/build/ios/package-ios-unsigned.sh
-
           ./scripts/build/ios/package-ios-unsigned.sh
 
           echo "Unsigned IPA packaging completed."
