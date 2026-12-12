@@ -86,10 +86,6 @@ static NSURL *GXActiveSecurityScopedFolder = nil;
         [zeroButton.heightAnchor constraintEqualToConstant:54],
         [playButton.heightAnchor constraintEqualToConstant:62]
     ]];
-    // Keep the responsive width constraint from conflicting with the iPad's
-    // maximum launcher width on wide landscape displays.
-    stack.constraints.lastObject.priority = UILayoutPriorityDefaultHigh;
-
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *baseName = [defaults stringForKey:@"GXBaseGameFolderName"];
     NSString *zhName = [defaults stringForKey:@"GXZeroHourFolderName"];
