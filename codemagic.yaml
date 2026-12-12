@@ -18,6 +18,7 @@ workflows:
           set -euo pipefail
 
           brew install cmake ninja meson pkgconf glslang xcodegen
+
           echo "Checking build tools..."
           cmake --version
           ninja --version
@@ -37,7 +38,6 @@ workflows:
           if [ ! -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
             rm -rf "$VCPKG_ROOT"
             git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
-
             "$VCPKG_ROOT/bootstrap-vcpkg.sh"
           fi
 
@@ -51,6 +51,7 @@ workflows:
       - name: Install Vulkan SDK
         script: |
           set -euo pipefail
+
           VERSION="$VULKAN_VERSION"
           WORK="$CM_BUILD_DIR/vulkan-installer"
           SDK_ROOT="$HOME/VulkanSDK/$VERSION"
@@ -80,6 +81,7 @@ workflows:
 
           INSTALLER="$(find "$APP/Contents/MacOS" \
             -maxdepth 1 -type f -print -quit)"
+
           if [ -z "$INSTALLER" ]; then
             echo "ERROR: Vulkan installer executable missing."
             exit 1
@@ -111,6 +113,7 @@ workflows:
           SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
           echo "Checking Vulkan headers..."
+
           if [ ! -f "$SDK/include/vulkan/vulkan.h" ]; then
             echo "ERROR: Vulkan headers not found."
             find "$HOME/VulkanSDK" -name vulkan.h -print
@@ -146,7 +149,7 @@ workflows:
 
           echo "Source preparation completed."
 
-      # 6. Configure Generals
+      # 6. Configure Generals for iOS
       - name: Configure Generals
         script: |
           set -euo pipefail
@@ -156,27 +159,59 @@ workflows:
           export VCPKG_ROOT="$HOME/vcpkg"
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
-          # Disable vcpkg binary cache.
-          # Force dependencies to be built for the current iOS target.
+          # Disable vcpkg binary cache
           export VCPKG_BINARY_SOURCES=clear
+
+          # Explicitly select iOS device SDK for vcpkg ports
+          TRIPLET="$CM_BUILD_DIR/cmake/triplets/arm64-ios.cmake"
+
+          if [ ! -f "$TRIPLET" ]; then
+            echo "ERROR: iOS triplet not found: $TRIPLET"
+            exit 1
+          fi
+
+          if ! grep -q 'VCPKG_OSX_SYSROOT' "$TRIPLET"; then
+            echo "Adding iPhoneOS SDK to vcpkg triplet..."
+            printf '\nset(VCPKG_OSX_SYSROOT iphoneos)\n' >> "$TRIPLET"
+          fi
+
+          echo "===== iOS SDK ====="
+          xcrun --sdk iphoneos --show-sdk-path
+
+          echo "===== vcpkg triplet ====="
+          cat "$TRIPLET"
 
           test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           test -f "$VULKAN_SDK/include/vulkan/vulkan.h"
-          test -f "cmake/triplets/arm64-ios.cmake"
 
           command -v ninja
           command -v clang
           command -v clang++
 
+          echo "===== Environment ====="
           echo "VCPKG_ROOT=$VCPKG_ROOT"
           echo "VULKAN_SDK=$VULKAN_SDK"
           echo "VCPKG_BINARY_SOURCES=$VCPKG_BINARY_SOURCES"
 
-          echo "Configuring clean iOS Vulkan build..."
-
+          echo "Cleaning previous iOS build..."
           rm -rf build/ios-vulkan
 
+          echo "Configuring iOS Vulkan build..."
           cmake --preset ios-vulkan
+
+          echo "===== CMAKE TARGET CONFIGURATION ====="
+
+          grep -E \
+            '^(CMAKE_SYSTEM_NAME|CMAKE_OSX_SYSROOT|CMAKE_OSX_ARCHITECTURES|VCPKG_TARGET_TRIPLET|VCPKG_OVERLAY_TRIPLETS):' \
+            build/ios-vulkan/CMakeCache.txt || true
+
+          echo "===== FREETYPE LIBRARY ====="
+
+          find build/ios-vulkan -name 'libfreetype.a' -print
+
+          echo "===== FREETYPE BUILD FILES ====="
+
+          find build/ios-vulkan -iname '*freetype*' -print
 
           echo "CMake configuration completed."
 
@@ -204,6 +239,7 @@ workflows:
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
           echo "Locating dynamic MoltenVK framework..."
+
           MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR" \
             -type d \
             -path '*/ios-arm64/MoltenVK.framework' \
@@ -218,6 +254,7 @@ workflows:
           export GX_MOLTENVK="$MOLTENVK_FRAMEWORK"
 
           echo "Packaging unsigned IPA..."
+
           chmod +x scripts/build/ios/package-ios-unsigned.sh
 
           ./scripts/build/ios/package-ios-unsigned.sh
