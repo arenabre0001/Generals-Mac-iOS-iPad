@@ -96,12 +96,12 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
     UIStackView *root=[UIStackView new]; root.axis=UILayoutConstraintAxisVertical; root.alignment=UIStackViewAlignmentFill; root.spacing=5; root.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:root];
     UIView *top=[UIView new]; [root addArrangedSubview:top]; [top.heightAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.heightAnchor multiplier:.03].active=YES;
     UIView *header=[UIView new]; [root addArrangedSubview:header];
-    [header.heightAnchor constraintEqualToConstant:52].active=YES;
+    [header.heightAnchor constraintEqualToConstant:62].active=YES;
     UILabel *head=[self label:@"GENERALS X  /  GAME DATA" size:13 color:self.gold];
     head.textAlignment=NSTextAlignmentCenter; head.translatesAutoresizingMaskIntoConstraints=NO;
     [header addSubview:head];
     UIImageView *logo=[UIImageView new];
-    NSString *logoPath=[[NSBundle mainBundle] pathForResource:@"generalsx-zh_icon" ofType:@"png"];
+    NSString *logoPath=[[NSBundle mainBundle] pathForResource:@"generalsx-launcher-logo" ofType:@"png"];
     logo.image=logoPath ? [UIImage imageWithContentsOfFile:logoPath] : nil;
     logo.contentMode=UIViewContentModeScaleAspectFit;
     logo.clipsToBounds=YES; logo.accessibilityLabel=@"Generals Zero Hour logo";
@@ -114,8 +114,8 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
         [head.trailingAnchor constraintLessThanOrEqualToAnchor:header.trailingAnchor constant:-54],
         [logo.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
         [logo.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
-        [logo.widthAnchor constraintEqualToConstant:44],
-        [logo.heightAnchor constraintEqualToConstant:44]
+        [logo.widthAnchor constraintEqualToConstant:56],
+        [logo.heightAnchor constraintEqualToConstant:56]
     ]];
     UIView *cardTopGap=[UIView new]; [root addArrangedSubview:cardTopGap]; [cardTopGap.heightAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.heightAnchor multiplier:.08].active=YES;
     UIStackView *cards=[UIStackView new]; cards.axis=UILayoutConstraintAxisHorizontal; cards.distribution=UIStackViewDistributionFillEqually; cards.spacing=14; [root addArrangedSubview:cards];
@@ -156,7 +156,7 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
     self.baseLabel.text=self.baseFolder ? [@"Base Generals: " stringByAppendingString:self.baseFolder.lastPathComponent] : @"Base Generals: belum dipilih";
     self.zhLabel.text=self.zhFolder ? [@"Zero Hour: " stringByAppendingString:self.zhFolder.lastPathComponent] : @"Zero Hour: belum dipilih";
     BOOL b=self.baseFolder && HasBIG(self.baseFolder), z=self.zhFolder && HasBIG(self.zhFolder);
-    self.start.enabled=b&&z; self.start.alpha=self.start.enabled?1:.48;
+    self.start.enabled=(self.baseFolder != nil && self.zhFolder != nil); self.start.alpha=self.start.enabled?1:.48;
     if (!self.baseFolder && !self.zhFolder) self.status.text=@"Pilih folder Base Generals dan Zero Hour.";
     else if (self.baseFolder && !self.zhFolder) self.status.text=@"WARNING: Zero Hour files missing!";
     else if (!self.baseFolder && self.zhFolder) self.status.text=@"WARNING: Base Generals files missing!";
@@ -166,6 +166,17 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
 }
 - (void)startGame {
     if (!self.start.enabled) return;
+
+    BOOL baseOK = HasBIG(self.baseFolder);
+    BOOL zhOK = HasBIG(self.zhFolder);
+    if (!baseOK || !zhOK) {
+        if (!baseOK && !zhOK) self.status.text=@"GAME DATA NOT FOUND — CHECK BOTH SELECTED FOLDERS.";
+        else if (!baseOK) self.status.text=@"BASE GENERALS DATA NOT FOUND — CHECK BASE FOLDER.";
+        else self.status.text=@"ZERO HOUR DATA NOT FOUND — CHECK ZH FOLDER.";
+        self.status.textColor=[UIColor colorWithRed:1 green:.61 blue:.18 alpha:1];
+        return;
+    }
+
     setenv("CNC_GENERALS_PATH",self.baseFolder.fileSystemRepresentation,1);
     setenv("CNC_GENERALS_ZH_PATH",self.zhFolder.fileSystemRepresentation,1);
     if (self.finish) self.finish(YES);
