@@ -503,6 +503,19 @@ void StdBIGFileSystem::init() {
 		return;
 	}
 
+	// Register the explicitly selected primary game folder as a loose-file root
+	// even when it contains no BIG archives. The iOS launcher supplies this path
+	// through CNC_GENERALS_ZH_PATH (or CNC_GENERALS_PATH for Base Generals).
+#if RTS_ZEROHOUR
+	const char* primaryAssetEnvValue = getenv(kPrimaryAssetEnvZH);
+#else
+	const char* primaryAssetEnvValue = getenv(kPrimaryAssetEnvGenerals);
+#endif
+	AsciiString configuredPrimaryAssetsDirectory;
+	if (sanitizeConfiguredPath(primaryAssetEnvValue, configuredPrimaryAssetsDirectory)) {
+		TheLocalFileSystem->setAssetRootPath(configuredPrimaryAssetsDirectory);
+	}
+
 	AsciiString primaryAssetsDirectory;
 	const Bool loadedPrimaryAssets = loadPrimaryGameAssets(this, &primaryAssetsDirectory);
 	DEBUG_ASSERTCRASH(loadedPrimaryAssets, ("No BIG files were loaded for the primary game assets."));
