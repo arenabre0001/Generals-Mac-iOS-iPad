@@ -34,13 +34,15 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <vector>
 
 #ifndef _WIN32
 // GeneralsX @bugfix felipebraz 23/03/2026 Asset root fallback path for loose file lookups.
 // On Linux/macOS the game binary's cwd and the data directory (asset root, CNC_GENERALS_ZH_PATH) are separate.
 // The StdBIGFileSystem sets this after resolving the primary asset directory so that relative paths like
 // "Data\Scripts\SkirmishScripts.scb" can be found in the asset root when the cwd lookup fails.
-static std::filesystem::path s_assetFallbackPath;
+// Keep both Zero Hour and base Generals roots: ZH uses loose files from both trees.
+static std::vector<std::filesystem::path> s_assetFallbackPaths;
 #endif
 
 StdLocalFileSystem::StdLocalFileSystem() : LocalFileSystem()
@@ -74,62 +76,50 @@ static std::filesystem::path fixFilenameFromWindowsPath(const Char *filename, In
 		// GeneralsX @bugfix felipebraz 23/03/2026 Before attempting expensive case-insensitive cwd traversal,
 		// check if the relative path resolves directly from the asset root (e.g. CNC_GENERALS_ZH_PATH).
 		// On Windows cwd == install dir so this is never needed; on Linux/macOS they are separate.
-		if (!s_assetFallbackPath.empty() && path.is_relative()) {
-			std::filesystem::path assetRootPath = s_assetFallbackPath / path;
-			std::error_code ecAsset;
-			const bool writeAndParentExists = (access & File::WRITE) && std::filesystem::exists(assetRootPath.parent_path(), ecAsset);
-			if (std::filesystem::exists(assetRootPath, ecAsset) || writeAndParentExists) {
-				return assetRootPath;
-			}
-
-			#ifdef __linux__
-			// GeneralsX @bugfix BenderAI 11/05/2026 Linux: resolve case-insensitive paths from asset root.
-			// Some cursor files are lowercase on disk (e.g. sccpointer.ani) while INI references mixed-case names.
-			// The existing case-insensitive traversal below only checks cwd, not the asset root fallback.
-			std::filesystem::path assetRootFixed = s_assetFallbackPath;
-			std::filesystem::path assetRootCurrent = s_assetFallbackPath;
-			bool assetRootFound = true;
-			for (const auto& p : path)
-			{
-				std::filesystem::path pathFixedPart;
-				std::error_code ecAssetCase;
-				if (std::filesystem::exists(assetRootCurrent / p, ecAssetCase))
-				{
-					pathFixedPart = p;
+		if (path.is_relative()) {
+			for (const auto& assetRoot : s_assetFallbackPaths) {
+				std::filesystem::path assetRootPath = assetRoot / path;
+				std::error_code ecAsset;
+				const bool writeAndParentExists = (access & File::WRITE) && std::filesystem::exists(assetRootPath.parent_path(), ecAsset);
+				if (std::filesystem::exists(assetRootPath, ecAsset) || writeAndParentExists) {
+					return assetRootPath;
 				}
-				else
-				{
-					for (auto& entry : std::filesystem::directory_iterator(assetRootCurrent, ecAssetCase))
-					{
-						if (strcasecmp(entry.path().filename().string().c_str(), p.string().c_str()) == 0)
-						{
-							pathFixedPart = entry.path().filename();
-							break;
+
+				#ifdef __linux__
+				// Resolve case-insensitive paths from each asset root on case-sensitive filesystems.
+				std::filesystem::path assetRootFixed = assetRoot;
+				std::filesystem::path assetRootCurrent = assetRoot;
+				bool assetRootFound = true;
+				for (const auto& p : path) {
+					std::filesystem::path pathFixedPart;
+					std::error_code ecAssetCase;
+					if (std::filesystem::exists(assetRootCurrent / p, ecAssetCase)) {
+						pathFixedPart = p;
+					} else {
+						for (auto& entry : std::filesystem::directory_iterator(assetRootCurrent, ecAssetCase)) {
+							if (strcasecmp(entry.path().filename().string().c_str(), p.string().c_str()) == 0) {
+								pathFixedPart = entry.path().filename();
+								break;
+							}
 						}
 					}
+					if (pathFixedPart.empty()) {
+						assetRootFound = false;
+						break;
+					}
+					assetRootFixed /= pathFixedPart;
+					assetRootCurrent /= pathFixedPart;
 				}
-
-				if (pathFixedPart.empty())
-				{
-					assetRootFound = false;
-					break;
+				if (assetRootFound) {
+					std::error_code ecAssetFixed;
+					const bool writeAndParentExistsFixed = (access & File::WRITE)
+						&& std::filesystem::exists(assetRootFixed.parent_path(), ecAssetFixed);
+					if (std::filesystem::exists(assetRootFixed, ecAssetFixed) || writeAndParentExistsFixed) {
+						return assetRootFixed;
+					}
 				}
-
-				assetRootFixed /= pathFixedPart;
-				assetRootCurrent /= pathFixedPart;
+				#endif
 			}
-
-			if (assetRootFound)
-			{
-				std::error_code ecAssetFixed;
-				const bool writeAndParentExistsFixed = (access & File::WRITE)
-					&& std::filesystem::exists(assetRootFixed.parent_path(), ecAssetFixed);
-				if (std::filesystem::exists(assetRootFixed, ecAssetFixed) || writeAndParentExistsFixed)
-				{
-					return assetRootFixed;
-				}
-			}
-			#endif
 		}
 		// Traverse path to try and match case-insensitively
 		std::filesystem::path parent = path.parent_path();
@@ -433,7 +423,13 @@ void StdLocalFileSystem::setAssetRootPath(const AsciiString& path)
 {
 	std::string p(path.str());
 	std::replace(p.begin(), p.end(), '\\', '/');
-	s_assetFallbackPath = std::filesystem::path(std::move(p));
-	DEBUG_LOG(("StdLocalFileSystem::setAssetRootPath - asset fallback path set to '%s'", s_assetFallbackPath.string().c_str()));
+	if (p.empty()) {
+		return;
+	}
+	std::filesystem::path root(std::move(p));
+	if (std::find(s_assetFallbackPaths.begin(), s_assetFallbackPaths.end(), root) == s_assetFallbackPaths.end()) {
+		s_assetFallbackPaths.push_back(root);
+	}
+	DEBUG_LOG(("StdLocalFileSystem::setAssetRootPath - asset fallback root added: '%s'", root.string().c_str()));
 }
 #endif

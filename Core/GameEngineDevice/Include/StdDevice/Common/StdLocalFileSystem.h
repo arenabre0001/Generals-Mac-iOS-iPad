@@ -50,7 +50,7 @@ public:
 	virtual AsciiString normalizePath(const AsciiString& filePath) const override;
 
 #ifndef _WIN32
-	// GeneralsX @bugfix felipebraz 23/03/2026 Set the asset root as a fallback search directory for relative paths.
+	// GeneralsX @bugfix felipebraz 23/03/2026 Add an asset root as a fallback search directory for relative paths. Repeated calls register multiple roots (ZH and base Generals).
 	virtual void setAssetRootPath(const AsciiString& path) override;
 #endif
 
