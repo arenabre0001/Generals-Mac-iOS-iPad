@@ -53,13 +53,13 @@ mkdir -p "$OUT_DIR"
 APP="$OUT_DIR/$APP_NAME.app"
 cp -R "$SHELL_APP" "$APP"
 
-echo "==> Adding Generals Zero Hour launcher logo"
-LOGO="$ROOT/assets/generalsx-zh_icon.png"
+echo "==> Adding the same icon used by the iOS home-screen shortcut"
+LOGO="$ROOT/ios/Stub/Assets.xcassets/AppIcon.appiconset/icon.png"
 if [[ ! -f "$LOGO" ]]; then
-    echo "ERROR: Launcher logo not found: $LOGO"
+    echo "ERROR: iOS app icon not found: $LOGO"
     exit 1
 fi
-cp "$LOGO" "$APP/generalsx-zh_icon.png"
+cp "$LOGO" "$APP/generalsx-launcher-logo.png"
 
 echo "==> Installing Generals engine"
 
