@@ -18,15 +18,13 @@ static id<UIDocumentPickerDelegate> g_pickerDelegate;
     void (^completion)(NSURL *) = self.completion;
     self.completion = nil;
 
-    // Dismiss only the document picker, never the launcher that presented it.
-    UIViewController *presenter = picker.presentingViewController;
-    if (presenter) {
-        [presenter dismissViewControllerAnimated:YES completion:^{
-            if (completion) completion(url);
-        }];
-    } else if (completion) {
-        completion(url);
-    }
+    // UIDocumentPickerViewController manages its own dismissal after the
+    // delegate callback. Do not dismiss its presenter here: doing so can
+    // interfere with the Files/File Provider dismissal transition.
+    // Defer app-side URL handling until this delegate callback has returned.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (completion) completion(url);
+    });
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     [self finishPicker:c selectedURL:urls.firstObject];
