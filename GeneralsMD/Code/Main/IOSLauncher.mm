@@ -14,8 +14,16 @@ static id<UIDocumentPickerDelegate> g_pickerDelegate;
 @property(nonatomic, copy) void (^completion)(NSURL *);
 @end
 @implementation GeneralsFolderPickerDelegate
-- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls { if (self.completion) self.completion(urls.firstObject); }
-- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c { if (self.completion) self.completion(nil); }
+- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    void (^completion)(NSURL *) = self.completion;
+    self.completion = nil;
+    if (completion) completion(urls.firstObject);
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c {
+    void (^completion)(NSURL *) = self.completion;
+    self.completion = nil;
+    if (completion) completion(nil);
+}
 @end
 
 static NSString *SaveDirectory(void) {
@@ -142,9 +150,10 @@ extern "C" bool GeneralsIOSRunLauncher(SDL_Window *sdlWindow) {
         [window makeKeyAndVisible];
         GeneralsLauncherController *launcher=[GeneralsLauncherController new];
         __block BOOL done=NO, start=NO;
+        __weak GeneralsLauncherController *weakLauncher = launcher;
         launcher.finish=^(BOOL value) {
             start=value; done=YES;
-            [launcher dismissViewControllerAnimated:NO completion:^{ CFRunLoopStop(CFRunLoopGetMain()); }];
+            [weakLauncher dismissViewControllerAnimated:NO completion:^{ CFRunLoopStop(CFRunLoopGetMain()); }];
         };
         [TopVC(window.rootViewController) presentViewController:launcher animated:NO completion:nil];
         while (!done) CFRunLoopRunInMode(kCFRunLoopDefaultMode,.25,true);
