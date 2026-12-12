@@ -428,7 +428,7 @@ static void loadBaseGeneralsAssetsForZH(TBigFileSystem* fileSystem, const AsciiS
 {
 	// Register the base Generals directory as a second loose-file root after its archives load.
 	auto tryLoadBaseDirectory = [fileSystem](const AsciiString& directory, const char* source) -> Bool {
-		if (!tryLoadBaseDirectory( directory, source)) {
+		if (!tryLoadBigFiles(fileSystem, directory, source)) {
 			return FALSE;
 		}
 		if (TheLocalFileSystem != nullptr && directory.isNotEmpty()) {
