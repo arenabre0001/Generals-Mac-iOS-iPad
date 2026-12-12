@@ -7,6 +7,8 @@ workflows:
 
     environment:
       xcode: 26.6
+      groups:
+        - github_credentials
       vars:
         VULKAN_VERSION: "1.4.350.0"
 
@@ -18,7 +20,6 @@ workflows:
           set -euo pipefail
 
           echo "Checking Homebrew..."
-
           if brew tap | grep -q '^homebrew/autoupdate$'; then
             brew untap homebrew/autoupdate
           fi
@@ -36,7 +37,6 @@ workflows:
           if [ ! -d "$HOME/vcpkg" ]; then
             git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
           fi
-
           cd "$HOME/vcpkg"
 
           ./bootstrap-vcpkg.sh -disableMetrics
@@ -50,7 +50,6 @@ workflows:
           SDK_VERSION="$VULKAN_VERSION"
           SDK_ZIP="/tmp/vulkansdk-macos-${SDK_VERSION}.zip"
           SDK_URL="https://sdk.lunarg.com/sdk/download/${SDK_VERSION}/mac/vulkansdk-macos-${SDK_VERSION}.zip"
-
           echo "Downloading Vulkan SDK ${SDK_VERSION}..."
           curl -fL --retry 3 --retry-delay 5 \
             "${SDK_URL}?Human=true" \
@@ -62,7 +61,6 @@ workflows:
           fi
 
           echo "Extracting Vulkan SDK..."
-
           mkdir -p /tmp/vulkan-sdk-extract
           ditto -x -k "$SDK_ZIP" /tmp/vulkan-sdk-extract
           INSTALLER="$(find /tmp/vulkan-sdk-extract \
@@ -77,7 +75,6 @@ workflows:
           fi
 
           chmod +x "$INSTALLER"
-
           echo "Installing Vulkan SDK..."
           "$INSTALLER" \
             --root "$HOME/VulkanSDK/$SDK_VERSION" \
@@ -94,7 +91,6 @@ workflows:
       - name: Verify Vulkan SDK
         script: |
           set -euo pipefail
-
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
           echo "Checking Vulkan SDK..."
 
@@ -107,8 +103,8 @@ workflows:
             echo "ERROR: iOS MoltenVK static library not found."
             exit 1
           fi
-
           echo "Vulkan SDK verification completed."
+
       # 5. Prepare source
       - name: Prepare Source
         script: |
@@ -122,7 +118,6 @@ workflows:
           chmod +x scripts/build/ios/stage-fonts.sh
 
           export GX_MOLTENVK_ROOT="$CM_BUILD_DIR"
-
           ./scripts/build/ios/fetch-moltenvk.sh
           ./scripts/build/ios/stage-fonts.sh
           EXPECTED_MOLTENVK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
@@ -133,7 +128,6 @@ workflows:
           fi
 
           echo "MoltenVK framework verified."
-
           # Configure SDL3_image to produce a shared library.
           python3 - <<'PY'
           from pathlib import Path
@@ -141,7 +135,6 @@ workflows:
           source = path.read_text()
 
           needle = " FetchContent_MakeAvailable(SDL3_image)"
-
           if source.count(needle) != 1:
               raise SystemExit(
                   "ERROR: SDL3_image FetchContent call not found exactly once."
@@ -153,7 +146,6 @@ workflows:
           else()
               set(_GX_HAD_BUILD_SHARED_LIBS FALSE)
           endif()
-
           set(BUILD_SHARED_LIBS ON)
           FetchContent_MakeAvailable(SDL3_image)
           if(_GX_HAD_BUILD_SHARED_LIBS)
@@ -183,7 +175,6 @@ workflows:
 
           # Configure again for iOS arm64.
           cmake --preset ios-vulkan
-
           echo "iOS CMake configuration completed."
 
       # 7. Compile Generals engine
@@ -202,7 +193,6 @@ workflows:
       - name: Build SDL3_image Runtime
         script: |
           set -euo pipefail
-
           cd "$CM_BUILD_DIR"
 
           echo "Building SDL3_image shared library..."
@@ -216,7 +206,6 @@ workflows:
             -type f \
             -name "libSDL3_image.0.dylib" \
             -print -quit)"
-
           if [ -z "$SDL3_IMAGE" ]; then
             echo "ERROR: libSDL3_image.0.dylib was not generated."
             find -L build/ios-vulkan -iname '*sdl3*image*' -print
@@ -224,6 +213,7 @@ workflows:
           fi
 
           echo "SDL3_image found: $SDL3_IMAGE"
+
       # 9. Package unsigned IPA
       - name: Package Unsigned IPA
         script: |
@@ -232,7 +222,6 @@ workflows:
           cd "$CM_BUILD_DIR"
 
           echo "Locating dynamic MoltenVK framework..."
-
           GX_MOLTENVK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
 
           if [ ! -d "$GX_MOLTENVK" ]; then
@@ -246,7 +235,6 @@ workflows:
 
           echo ""
           echo "===== CHECK REQUIRED RUNTIME LIBRARIES ====="
-
           REQUIRED_LIBS=(
             "libdxvk_d3d8.0.dylib"
             "libdxvk_d3d9.0.dylib"
@@ -262,7 +250,6 @@ workflows:
               -type f \
               -name "$LIB" \
               -print -quit)"
-
             if [ -z "$FOUND" ]; then
               echo "ERROR: $LIB is missing."
               exit 1
@@ -278,6 +265,119 @@ workflows:
           ./scripts/build/ios/package-ios-unsigned.sh
           echo "Unsigned IPA packaging completed."
 
+      # 10. Upload Codemagic IPA to GitHub Releases
+      - name: Upload IPA to GitHub Releases
+        script: |
+          set -u
+
+          cd "$CM_BUILD_DIR"
+
+          IPA_PATH="$CM_BUILD_DIR/GeneralsXZH-Dev-Unsigned.ipa"
+          REPO="arenabre0001/Generals-Mac-iOS-iPad"
+
+          echo "Preparing GitHub Release upload..."
+
+          if [ -z "${GITHUB_TOKEN:-}" ]; then
+            echo "WARNING: GITHUB_TOKEN is not configured."
+            echo "Skipping GitHub upload. Codemagic artifact remains available."
+            exit 0
+          fi
+
+          if [ ! -s "$IPA_PATH" ]; then
+            echo "WARNING: IPA file does not exist."
+            echo "Skipping GitHub upload."
+            exit 0
+          fi
+
+          BUILD_ID="${CM_BUILD_ID:-manual-$(date +%Y%m%d-%H%M%S)}"
+          TAG="codemagic-${BUILD_ID}"
+          RELEASE_NAME="GeneralsXZH Unsigned IPA - ${BUILD_ID}"
+
+          export TAG RELEASE_NAME
+
+          RELEASE_JSON="$(python3 -c '
+          import json, os
+          print(json.dumps({
+              "tag_name": os.environ["TAG"],
+              "name": os.environ["RELEASE_NAME"],
+              "body": "Unsigned iOS IPA built by Codemagic.\\n\\nThis is the original Codemagic build artifact.",
+              "draft": False,
+              "prerelease": True
+          }))
+          ')" || {
+            echo "WARNING: Could not prepare release metadata."
+            exit 0
+          }
+
+          echo "Creating GitHub Release: $TAG"
+
+          RESPONSE_FILE="$(mktemp)"
+          HTTP_CODE="$(curl -sS \
+            -o "$RESPONSE_FILE" \
+            -w "%{http_code}" \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/json" \
+            "https://api.github.com/repos/$REPO/releases" \
+            -d "$RELEASE_JSON" || true)"
+
+          if [ "$HTTP_CODE" != "201" ]; then
+            echo "WARNING: GitHub Release creation failed (HTTP $HTTP_CODE)."
+            cat "$RESPONSE_FILE"
+            rm -f "$RESPONSE_FILE"
+            echo "Codemagic artifact is still available."
+            exit 0
+          fi
+
+          UPLOAD_URL="$(python3 -c '
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          print(data["upload_url"].split("{")[0])
+          ' "$RESPONSE_FILE" 2>/dev/null || true)"
+
+          RELEASE_URL="$(python3 -c '
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          print(data.get("html_url", ""))
+          ' "$RESPONSE_FILE" 2>/dev/null || true)"
+
+          rm -f "$RESPONSE_FILE"
+
+          if [ -z "$UPLOAD_URL" ]; then
+            echo "WARNING: GitHub upload URL was not returned."
+            exit 0
+          fi
+
+          echo "Uploading original Codemagic IPA..."
+
+          UPLOAD_CODE="$(curl -sS \
+            -o /tmp/github-ipa-upload-response.json \
+            -w "%{http_code}" \
+            --retry 2 \
+            -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @"$IPA_PATH" \
+            "${UPLOAD_URL}?name=GeneralsXZH-Dev-Unsigned.ipa" || true)"
+
+          if [ "$UPLOAD_CODE" != "201" ]; then
+            echo "WARNING: IPA upload failed (HTTP $UPLOAD_CODE)."
+            cat /tmp/github-ipa-upload-response.json 2>/dev/null || true
+            echo "Codemagic artifact is still available."
+            exit 0
+          fi
+
+          echo "========================================"
+          echo "GITHUB RELEASE UPLOAD SUCCESSFUL"
+          echo "$RELEASE_URL"
+          echo "GeneralsXZH-Dev-Unsigned.ipa"
+          echo "========================================"
+
     artifacts:
       - GeneralsXZH-Dev-Unsigned.ipa
       - build/ios-vulkan/GeneralsMD/GeneralsXZH.app/GeneralsXZH
+
