@@ -144,8 +144,27 @@ workflows:
           chmod +x scripts/build/ios/fetch-moltenvk.sh
           chmod +x scripts/build/ios/stage-fonts.sh
 
+          # IMPORTANT:
+          # Store dynamic MoltenVK inside the build workspace.
+          export GX_MOLTENVK_ROOT="$CM_BUILD_DIR"
+
+          echo "MoltenVK destination: $GX_MOLTENVK_ROOT"
+
           ./scripts/build/ios/fetch-moltenvk.sh
           ./scripts/build/ios/stage-fonts.sh
+
+          echo "Checking downloaded MoltenVK..."
+
+          EXPECTED_MOLTENVK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
+
+          if [ ! -d "$EXPECTED_MOLTENVK" ]; then
+            echo "ERROR: MoltenVK download did not create expected framework."
+            find "$CM_BUILD_DIR/MoltenVK" -iname '*MoltenVK*' -print || true
+            exit 1
+          fi
+
+          echo "MoltenVK successfully staged:"
+          echo "$EXPECTED_MOLTENVK"
 
           echo "Source preparation completed."
 
@@ -221,14 +240,20 @@ workflows:
 
           echo "Locating dynamic MoltenVK framework..."
 
-          MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR" \
-            -type d \
-            -path '*/ios-arm64/MoltenVK.framework' \
-            -print -quit)"
+          MOLTENVK_FRAMEWORK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
 
-          if [ -z "$MOLTENVK_FRAMEWORK" ]; then
+          if [ ! -d "$MOLTENVK_FRAMEWORK" ]; then
+            echo "Expected path not found. Searching workspace..."
+
+            MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR/MoltenVK" \
+              -type d \
+              -path '*/ios-arm64/MoltenVK.framework' \
+              -print -quit)"
+          fi
+
+          if [ -z "$MOLTENVK_FRAMEWORK" ] || [ ! -d "$MOLTENVK_FRAMEWORK" ]; then
             echo "ERROR: Dynamic MoltenVK framework not found."
-            find "$CM_BUILD_DIR" -iname '*MoltenVK*' -print
+            find "$CM_BUILD_DIR" -iname '*MoltenVK*' -print || true
             exit 1
           fi
 
