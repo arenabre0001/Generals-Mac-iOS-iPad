@@ -132,7 +132,7 @@ Bool UserPreferences::load(AsciiString fname)
 	std::string nativeFilename = m_filename.str();
 	for (char& character : nativeFilename)
 	{
-		if (character == '\\\\')
+		if (character == '\\')
 			character = '/';
 	}
 	m_filename = nativeFilename.c_str();
