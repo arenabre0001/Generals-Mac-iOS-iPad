@@ -111,3 +111,50 @@ jobs:
           path: build/ios-vulkan/GeneralsMD/GeneralsXZH.app/GeneralsXZH
           if-no-files-found: error
           retention-days: 90
+
+      # Optional mirror: keeps the GitHub Actions artifact as the primary copy.
+      # Configure GDRIVE_SERVICE_ACCOUNT_JSON and GDRIVE_FOLDER_ID in repository secrets.
+      - name: Mirror unsigned IPA to Google Drive
+        env:
+          GDRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
+          GDRIVE_FOLDER_ID: ${{ secrets.GDRIVE_FOLDER_ID }}
+        run: |
+          if [ -z "$GDRIVE_SERVICE_ACCOUNT_JSON" ] || [ -z "$GDRIVE_FOLDER_ID" ]; then
+            echo "Google Drive mirror skipped: configure GDRIVE_SERVICE_ACCOUNT_JSON and GDRIVE_FOLDER_ID repository secrets."
+            exit 0
+          fi
+
+          python3 -m pip install --quiet google-api-python-client google-auth
+
+          printf '%s' "$GDRIVE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/gdrive-service-account.json"
+          chmod 600 "$RUNNER_TEMP/gdrive-service-account.json"
+
+          python3 - <<'PY'
+          import json
+          import os
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          credentials_info = json.loads(os.environ["GDRIVE_SERVICE_ACCOUNT_JSON"])
+          credentials = service_account.Credentials.from_service_account_info(
+              credentials_info,
+              scopes=["https://www.googleapis.com/auth/drive.file"],
+          )
+          drive = build("drive", "v3", credentials=credentials, cache_discovery=False)
+          filename = "GeneralsXZH-Dev-Unsigned.ipa"
+          drive_file = drive.files().create(
+              body={
+                  "name": f"GeneralsXZH-Dev-Unsigned-build-{os.environ['GITHUB_RUN_NUMBER']}.ipa",
+                  "parents": [os.environ["GDRIVE_FOLDER_ID"]],
+              },
+              media_body=MediaFileUpload(filename, mimetype="application/octet-stream", resumable=True),
+              fields="id,name,webViewLink",
+              supportsAllDrives=True,
+          ).execute()
+          print("Google Drive upload complete.")
+          print(f"File: {drive_file.get('name')}")
+          print(f"Drive link: {drive_file.get('webViewLink', '(link unavailable)')}")
+          PY
+
+          rm -f "$RUNNER_TEMP/gdrive-service-account.json"
