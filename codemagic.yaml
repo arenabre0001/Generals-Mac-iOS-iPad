@@ -144,7 +144,6 @@ workflows:
           chmod +x scripts/build/ios/fetch-moltenvk.sh
           chmod +x scripts/build/ios/stage-fonts.sh
 
-          # IMPORTANT:
           # Store dynamic MoltenVK inside the build workspace.
           export GX_MOLTENVK_ROOT="$CM_BUILD_DIR"
 
@@ -228,7 +227,41 @@ workflows:
             --parallel 4
           echo "Generals engine compilation completed."
 
-      # 8. Package unsigned IPA
+      # 8. Build SDL3_image runtime
+      - name: Build SDL3_image Runtime
+        script: |
+          set -euo pipefail
+
+          cd "$CM_BUILD_DIR"
+
+          echo "Building SDL3_image shared library..."
+
+          cmake --build build/ios-vulkan \
+            --target SDL3_image-shared \
+            --parallel 4
+
+          echo "Searching for SDL3_image runtime..."
+
+          SDL3_IMAGE_LIB="$(find "$CM_BUILD_DIR/build/ios-vulkan" \
+            -type f \
+            -name 'libSDL3_image*.dylib' \
+            -print -quit)"
+
+          if [ -z "$SDL3_IMAGE_LIB" ]; then
+            echo "ERROR: SDL3_image shared library was not generated."
+
+            find "$CM_BUILD_DIR/build/ios-vulkan" \
+              -iname '*SDL3*image*' -print || true
+
+            exit 1
+          fi
+
+          echo "SDL3_image library generated:"
+          echo "$SDL3_IMAGE_LIB"
+
+          echo "SDL3_image runtime build completed."
+
+      # 9. Package unsigned IPA
       - name: Package Unsigned IPA
         script: |
           set -euo pipefail
@@ -282,6 +315,7 @@ workflows:
               echo "FOUND: $FOUND"
             else
               echo "MISSING: $name"
+              exit 1
             fi
           done
 
