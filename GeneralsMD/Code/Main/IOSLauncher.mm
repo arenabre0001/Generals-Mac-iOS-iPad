@@ -18,18 +18,31 @@ static id<UIDocumentPickerDelegate> g_pickerDelegate;
     void (^completion)(NSURL *) = self.completion;
     self.completion = nil;
 
-    // UIDocumentPickerViewController manages its own dismissal after the
-    // delegate callback. Do not dismiss its presenter here: doing so can
-    // interfere with the Files/File Provider dismissal transition.
-    // Defer app-side URL handling until this delegate callback has returned.
+    // Log delegate delivery so a device log can distinguish a missing
+    // callback from a failed dismissal.
+    NSLog(@"[GeneralsLauncher] Document picker callback: %@",
+          url ? url.absoluteString : @"cancelled");
+
+    // Dismiss the document picker itself, not the launcher/presenter.
+    // Process the selected URL only after UIKit completes the dismissal.
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (completion) completion(url);
+        if (picker.presentingViewController) {
+            [picker dismissViewControllerAnimated:YES completion:^{
+                NSLog(@"[GeneralsLauncher] Document picker dismissal completed.");
+                if (completion) completion(url);
+            }];
+        } else {
+            NSLog(@"[GeneralsLauncher] Picker has no presenting view controller.");
+            if (completion) completion(url);
+        }
     });
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSLog(@"[GeneralsLauncher] didPickDocumentsAtURLs count=%lu", (unsigned long)urls.count);
     [self finishPicker:c selectedURL:urls.firstObject];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c {
+    NSLog(@"[GeneralsLauncher] documentPickerWasCancelled");
     [self finishPicker:c selectedURL:nil];
 }
 @end
