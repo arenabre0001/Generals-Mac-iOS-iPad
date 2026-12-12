@@ -115,7 +115,8 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
                 [g_accessURLs addObject:u]; SaveBookmark(u,key); [self refresh];
             }
         }
-        [self dismissViewControllerAnimated:NO completion:nil];
+        // UIDocumentPickerViewController dismisses itself after selection or cancellation.
+        // Do not dismiss from the presenter here: a second dismiss can close the launcher.
     };
     [self presentViewController:p animated:YES completion:nil];
 }
