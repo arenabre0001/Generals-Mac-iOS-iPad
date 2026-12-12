@@ -34,40 +34,59 @@ workflows:
           echo "VCPKG_ROOT=$HOME/vcpkg" >> "$CM_ENV"
 
       # 3. Install Vulkan SDK
+      - 
+      # 3. Install Vulkan SDK
       - name: Install Vulkan SDK
         script: |
           set -euo pipefail
 
-          SDK_DMG="/tmp/vulkan-sdk.dmg"
-          SDK_MOUNT="/Volumes/VulkanSDK"
+          SDK_VERSION="$VULKAN_VERSION"
+          SDK_ZIP="/tmp/vulkansdk-macos-${SDK_VERSION}.zip"
+          SDK_URL="https://sdk.lunarg.com/sdk/download/${SDK_VERSION}/mac/vulkansdk-macos-${SDK_VERSION}.zip"
 
-          curl -L --fail \
-            "https://sdk.lunarg.com/sdk/download/${VULKAN_VERSION}/mac/vulkansdk-macos-${VULKAN_VERSION}.dmg" \
-            -o "$SDK_DMG"
+          echo "Downloading Vulkan SDK ${SDK_VERSION}..."
 
-          mkdir -p "$SDK_MOUNT"
+          curl -fL --retry 3 --retry-delay 5 \
+            "${SDK_URL}?Human=true" \
+            -o "$SDK_ZIP"
 
-          hdiutil attach "$SDK_DMG" \
-            -nobrowse \
-            -mountpoint "$SDK_MOUNT"
-
-          INSTALLER="$SDK_MOUNT/InstallVulkan.app/Contents/MacOS/InstallVulkan"
-
-          if [ ! -x "$INSTALLER" ]; then
-            echo "ERROR: Vulkan SDK installer not found."
+          if [ ! -s "$SDK_ZIP" ]; then
+            echo "ERROR: Vulkan SDK download is empty."
             exit 1
           fi
 
+          echo "Extracting Vulkan SDK..."
+
+          mkdir -p /tmp/vulkan-sdk-extract
+          ditto -x -k "$SDK_ZIP" /tmp/vulkan-sdk-extract
+
+          INSTALLER="$(find /tmp/vulkan-sdk-extract \
+            -type f \
+            -path "*/Contents/MacOS/*" \
+            -name "vulkansdk-macOS-*" \
+            -print -quit)"
+
+          if [ -z "$INSTALLER" ]; then
+            echo "ERROR: Vulkan SDK installer executable not found."
+            find /tmp/vulkan-sdk-extract -maxdepth 5 -print
+            exit 1
+          fi
+
+          chmod +x "$INSTALLER"
+
+          echo "Running Vulkan SDK installer..."
+
           "$INSTALLER" \
-            --root "$HOME/VulkanSDK/$VULKAN_VERSION" \
+            --root "$HOME/VulkanSDK/$SDK_VERSION" \
             --accept-licenses \
             --default-answer \
             --confirm-command \
+            copy_only=1 \
             install
 
-          hdiutil detach "$SDK_MOUNT"
+          echo "VULKAN_SDK=$HOME/VulkanSDK/$SDK_VERSION/macOS" >> "$CM_ENV"
 
-          echo "VULKAN_SDK=$HOME/VulkanSDK/$VULKAN_VERSION/macOS" >> "$CM_ENV"
+          echo "Vulkan SDK installation completed."
 
       # 4. Verify Vulkan SDK
       - name: Verify Vulkan SDK
