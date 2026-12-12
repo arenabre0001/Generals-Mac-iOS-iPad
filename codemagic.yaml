@@ -44,6 +44,7 @@ workflows:
 
           echo "VCPKG_ROOT=$HOME/vcpkg" >> "$CM_ENV"
 
+       
       # 3. Install Vulkan SDK
       - name: Install Vulkan SDK
         script: |
@@ -77,20 +78,18 @@ workflows:
 
           if [ -z "$INSTALLER" ]; then
             echo "ERROR: Vulkan SDK installer executable not found."
-            find /tmp/vulkan-sdk-extract -maxdepth 5 -print
             exit 1
           fi
 
           chmod +x "$INSTALLER"
 
-          echo "Running Vulkan SDK installer..."
+          echo "Installing Vulkan SDK..."
 
           "$INSTALLER" \
             --root "$HOME/VulkanSDK/$SDK_VERSION" \
             --accept-licenses \
             --default-answer \
             --confirm-command \
-            copy_only=1 \
             install
 
           echo "VULKAN_SDK=$HOME/VulkanSDK/$SDK_VERSION/macOS" >> "$CM_ENV"
