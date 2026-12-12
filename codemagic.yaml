@@ -22,7 +22,6 @@ workflows:
           if brew tap | grep -q '^homebrew/autoupdate$'; then
             brew untap homebrew/autoupdate
           fi
-
           echo "Installing build tools..."
 
           brew install cmake ninja meson pkgconf glslang xcodegen
@@ -41,7 +40,6 @@ workflows:
           cd "$HOME/vcpkg"
 
           ./bootstrap-vcpkg.sh -disableMetrics
-
           echo "VCPKG_ROOT=$HOME/vcpkg" >> "$CM_ENV"
 
       # 3. Install Vulkan SDK
@@ -54,7 +52,6 @@ workflows:
           SDK_URL="https://sdk.lunarg.com/sdk/download/${SDK_VERSION}/mac/vulkansdk-macos-${SDK_VERSION}.zip"
 
           echo "Downloading Vulkan SDK ${SDK_VERSION}..."
-
           curl -fL --retry 3 --retry-delay 5 \
             "${SDK_URL}?Human=true" \
             -o "$SDK_ZIP"
@@ -68,7 +65,6 @@ workflows:
 
           mkdir -p /tmp/vulkan-sdk-extract
           ditto -x -k "$SDK_ZIP" /tmp/vulkan-sdk-extract
-
           INSTALLER="$(find /tmp/vulkan-sdk-extract \
             -type f \
             -path "*/Contents/MacOS/*" \
@@ -83,7 +79,6 @@ workflows:
           chmod +x "$INSTALLER"
 
           echo "Installing Vulkan SDK..."
-
           "$INSTALLER" \
             --root "$HOME/VulkanSDK/$SDK_VERSION" \
             --accept-licenses \
@@ -101,7 +96,6 @@ workflows:
           set -euo pipefail
 
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
-
           echo "Checking Vulkan SDK..."
 
           if [ ! -f "$VULKAN_SDK/include/vulkan/vulkan.h" ]; then
@@ -115,7 +109,6 @@ workflows:
           fi
 
           echo "Vulkan SDK verification completed."
-
       # 5. Prepare source
       - name: Prepare Source
         script: |
@@ -132,7 +125,6 @@ workflows:
 
           ./scripts/build/ios/fetch-moltenvk.sh
           ./scripts/build/ios/stage-fonts.sh
-
           EXPECTED_MOLTENVK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
 
           if [ ! -d "$EXPECTED_MOLTENVK" ]; then
@@ -145,7 +137,6 @@ workflows:
           # Configure SDL3_image to produce a shared library.
           python3 - <<'PY'
           from pathlib import Path
-
           path = Path("cmake/sdl3.cmake")
           source = path.read_text()
 
@@ -155,7 +146,6 @@ workflows:
               raise SystemExit(
                   "ERROR: SDL3_image FetchContent call not found exactly once."
               )
-
           replacement = """ # Force SDL3_image itself to build as a shared library.
           if(DEFINED BUILD_SHARED_LIBS)
               set(_GX_HAD_BUILD_SHARED_LIBS TRUE)
@@ -166,7 +156,6 @@ workflows:
 
           set(BUILD_SHARED_LIBS ON)
           FetchContent_MakeAvailable(SDL3_image)
-
           if(_GX_HAD_BUILD_SHARED_LIBS)
               set(BUILD_SHARED_LIBS "${_GX_SAVED_BUILD_SHARED_LIBS}")
           else()
@@ -185,7 +174,6 @@ workflows:
           set -euo pipefail
 
           cd "$CM_BUILD_DIR"
-
           export VCPKG_ROOT="$HOME/vcpkg"
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
           export VCPKG_BINARY_SOURCES=clear
@@ -202,7 +190,6 @@ workflows:
       - name: Compile Generals Engine
         script: |
           set -euo pipefail
-
           cd "$CM_BUILD_DIR"
 
           cmake --build build/ios-vulkan \
@@ -223,22 +210,20 @@ workflows:
           cmake --build build/ios-vulkan \
             --target SDL3_image-shared \
             --parallel 4
-
           echo "Searching for SDL3_image dylib..."
 
-          SDL3_IMAGE="$(find build/ios-vulkan \
+          SDL3_IMAGE="$(find -L build/ios-vulkan \
             -type f \
             -name "libSDL3_image.0.dylib" \
             -print -quit)"
 
           if [ -z "$SDL3_IMAGE" ]; then
             echo "ERROR: libSDL3_image.0.dylib was not generated."
-            find build/ios-vulkan -iname '*sdl3*image*' -print
+            find -L build/ios-vulkan -iname '*sdl3*image*' -print
             exit 1
           fi
 
           echo "SDL3_image found: $SDL3_IMAGE"
-
       # 9. Package unsigned IPA
       - name: Package Unsigned IPA
         script: |
@@ -256,7 +241,6 @@ workflows:
           fi
 
           export GX_MOLTENVK
-
           echo "Found MoltenVK:"
           echo "$GX_MOLTENVK"
 
@@ -274,8 +258,7 @@ workflows:
           for LIB in "${REQUIRED_LIBS[@]}"; do
             echo ""
             echo "Checking: $LIB"
-
-            FOUND="$(find build/ios-vulkan \
+            FOUND="$(find -L build/ios-vulkan \
               -type f \
               -name "$LIB" \
               -print -quit)"
@@ -293,7 +276,6 @@ workflows:
 
           chmod +x scripts/build/ios/package-ios-unsigned.sh
           ./scripts/build/ios/package-ios-unsigned.sh
-
           echo "Unsigned IPA packaging completed."
 
     artifacts:
