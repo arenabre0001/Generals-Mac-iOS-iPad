@@ -426,15 +426,14 @@ static Bool loadPrimaryGameAssets(TBigFileSystem* fileSystem, AsciiString* loade
 template <typename TBigFileSystem>
 static void loadBaseGeneralsAssetsForZH(TBigFileSystem* fileSystem, const AsciiString& zhAssetDirectory)
 {
-	// Register the base Generals directory as a second loose-file root after its archives load.
+	// Register the base Generals directory even when it contains loose files but no BIG archive.
+	// Archive discovery and loose-file fallback are independent: the latter must still be able
+	// to resolve individual base-game assets after the archive scan reports no match.
 	auto tryLoadBaseDirectory = [fileSystem](const AsciiString& directory, const char* source) -> Bool {
-		if (!tryLoadBigFiles(fileSystem, directory, source)) {
-			return FALSE;
-		}
 		if (TheLocalFileSystem != nullptr && directory.isNotEmpty()) {
 			TheLocalFileSystem->setAssetRootPath(directory);
 		}
-		return TRUE;
+		return tryLoadBigFiles(fileSystem, directory, source);
 	};
 	// GeneralsX @feature GitHubCopilot 16/03/2026 Resolve base Generals asset directory for ZH by ENV > INI > default.
 	const char* baseEnvValue = getenv(kBaseGeneralsAssetEnv);
