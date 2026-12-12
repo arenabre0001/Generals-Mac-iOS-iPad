@@ -53,6 +53,14 @@ mkdir -p "$OUT_DIR"
 APP="$OUT_DIR/$APP_NAME.app"
 cp -R "$SHELL_APP" "$APP"
 
+echo "==> Adding Generals Zero Hour launcher logo"
+LOGO="$ROOT/assets/generalsx-zh_icon.png"
+if [[ ! -f "$LOGO" ]]; then
+    echo "ERROR: Launcher logo not found: $LOGO"
+    exit 1
+fi
+cp "$LOGO" "$APP/generalsx-zh_icon.png"
+
 echo "==> Installing Generals engine"
 
 cp "$GAME_BIN" "$APP/$APP_NAME"
