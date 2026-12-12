@@ -152,8 +152,11 @@ jobs:
         if: inputs.platform == 'linux'
         run: |
           # Assets go alongside the binary (flat layout matching local deploy)
+          ARCHIVE="$GITHUB_WORKSPACE/ci-assets-repo/generalszh.7z"
+          echo "Testing archive without password: $ARCHIVE"
+          7z t "$ARCHIVE"
           echo "Extracting generalszh.7z into: $GAME_DIR"
-          7z x -p"${{ secrets.ASSETS_KEY }}" "$GITHUB_WORKSPACE/ci-assets-repo/generalszh.7z" -o"$GAME_DIR" -y
+          7z x "$ARCHIVE" -o"$GAME_DIR" -y
           echo "Big files found:"
           ls "$GAME_DIR/"*.big 2>/dev/null | head -10 || echo "(none found - verify archive contents)"
 
@@ -162,8 +165,11 @@ jobs:
         run: |
           # Assets go into the bin/ dir alongside the binary.
           # CNC_GENERALS_ZH_PATH env var points the game to this directory.
+          ARCHIVE="$GITHUB_WORKSPACE/ci-assets-repo/generalszh.7z"
+          echo "Testing archive without password: $ARCHIVE"
+          7z t "$ARCHIVE"
           echo "Extracting generalszh.7z into: $GAME_DIR"
-          7z x -p"${{ secrets.ASSETS_KEY }}" "$GITHUB_WORKSPACE/ci-assets-repo/generalszh.7z" -o"$GAME_DIR" -y
+          7z x "$ARCHIVE" -o"$GAME_DIR" -y
           echo "Big files found:"
           ls "$GAME_DIR/"*.big 2>/dev/null | head -10 || echo "(none found - verify archive contents)"
 
@@ -208,8 +214,11 @@ jobs:
         if: inputs.platform == 'linux-flatpak'
         run: |
           # For Flatpak replay tests assets must be in xdg-data path visible to sandbox.
+          ARCHIVE="$GITHUB_WORKSPACE/ci-assets-repo/generalszh.7z"
+          echo "Testing archive without password: $ARCHIVE"
+          7z t "$ARCHIVE"
           echo "Extracting generalszh.7z into: $USER_DATA"
-          7z x -p"${{ secrets.ASSETS_KEY }}" "$GITHUB_WORKSPACE/ci-assets-repo/generalszh.7z" -o"$USER_DATA" -y
+          7z x "$ARCHIVE" -o"$USER_DATA" -y
           echo "Big files found:"
           ls "$USER_DATA/"*.big 2>/dev/null | head -10 || echo "(none found - verify archive contents)"
 
