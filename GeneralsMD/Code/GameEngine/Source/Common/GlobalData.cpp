@@ -1070,6 +1070,16 @@ GlobalData::GlobalData()
 	m_userDataDir = BuildUserDataPathFromRegistry();
 	CreateDirectory(m_userDataDir.str(), nullptr);
 
+	// Keep save games in their own writable directory under app-owned user data.
+	// This is deliberately separate from the external Base Generals / Zero Hour assets.
+	AsciiString saveDataDir = m_userDataDir;
+#ifdef _WIN32
+	saveDataDir.concat("Save\\");
+#else
+	saveDataDir.concat("Save/");
+#endif
+	CreateDirectory(saveDataDir.str(), nullptr);
+
 	//-allAdvice feature
 	//m_allAdvice = FALSE;
 
@@ -1437,8 +1447,10 @@ AsciiString GlobalData::BuildUserDataPathFromRegistry()
 	userDataDir = myDocumentsDirectory;
 
 #elif defined(__APPLE__)
-	// GeneralsX @feature Bender 01/04/2026 macOS user data directory
-	// Uses ~/Library/Application Support as standard macOS location for Zero Hour
+	// GeneralsX @feature Bender 01/04/2026 Apple-platform user data directory.
+	// On iOS, HOME is the app's private sandbox container; on macOS it is the
+	// user's home directory. In both cases Application Support keeps writable
+	// game data separate from the selected, externally stored game asset folders.
 	{
 		const char* home = getenv("HOME");
 		if (home) {
