@@ -101,6 +101,10 @@ const Char *g_strFile = "data/Generals.str";     ///< STR file path
 
 // Extern declarations (from GameMain.cpp)
 extern Int GameMain();
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+// Native UIKit launcher bridge implemented in IOSLauncher.mm.
+extern "C" int GXIOSShowLauncher(void *uiWindow, char *outPath, size_t outPathSize, int *outMode);
+#endif
 
 /**
  * FilterSoftwareVulkanICDs
@@ -569,8 +573,43 @@ int main(int argc, char* argv[])
 #endif
 		}
 
-		// Call cross-platform game entry point
+		// Show the native iOS launcher before starting the game engine.
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+		{
+			char selectedGamePath[4096] = {0};
+			int selectedGameMode = 1; // 0 = Generals, 1 = Zero Hour
+			const SDL_PropertiesID windowProperties = SDL_GetWindowProperties(TheSDL3Window);
+			void *uiWindow = SDL_GetPointerProperty(
+				windowProperties, SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
+
+			if (uiWindow == nullptr) {
+				fprintf(stderr, "FATAL: SDL did not expose its UIKit window to the launcher.\n");
+				exitcode = 1;
+			} else {
+				SDL_ShowWindow(TheSDL3Window);
+				if (GXIOSShowLauncher(uiWindow, selectedGamePath, sizeof(selectedGamePath), &selectedGameMode)) {
+					if (chdir(selectedGamePath) != 0) {
+						fprintf(stderr, "FATAL: Cannot access selected game folder %s: %s\n",
+						        selectedGamePath, strerror(errno));
+						exitcode = 1;
+					} else {
+						setenv("GX_SELECTED_GAME",
+						       selectedGameMode == 0 ? "generals" : "zero-hour", 1);
+						fprintf(stderr, "INFO: Selected game folder: %s (mode=%s)\n",
+						        selectedGamePath,
+					        selectedGameMode == 0 ? "Generals" : "Zero Hour");
+					exitcode = GameMain();
+					}
+				} else {
+					fprintf(stderr, "INFO: Launcher cancelled; game was not started.\n");
+					exitcode = 0;
+				}
+			}
+		}
+#else
+		// Call cross-platform game entry point on non-iOS platforms.
 		exitcode = GameMain();
+#endif
 
 		fprintf(stderr, "INFO: GameMain() returned with code %d\n", exitcode);
 

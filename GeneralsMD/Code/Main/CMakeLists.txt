@@ -99,3 +99,13 @@ endif()
 if(MINGW AND COMMAND add_debug_strip_target)
     add_debug_strip_target(z_generals)
 endif()
+
+# Native iOS launcher and Files folder picker.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(z_generals PRIVATE IOSLauncher.mm)
+    set_source_files_properties(IOSLauncher.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    target_link_libraries(z_generals PRIVATE
+        "-framework UIKit"
+        "-framework UniformTypeIdentifiers"
+    )
+endif()
