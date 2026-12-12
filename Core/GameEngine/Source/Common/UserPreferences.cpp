@@ -33,6 +33,8 @@
 //-----------------------------------------------------------------------------
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include <filesystem>
+
 //-----------------------------------------------------------------------------
 // USER INCLUDES //////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
@@ -123,6 +125,19 @@ Bool UserPreferences::load(AsciiString fname)
 	m_filename = TheGlobalData->getPath_UserData();
 	m_filename.concat(fname);
 
+#ifndef _WIN32
+	// Preference paths are historically written with Windows separators
+	// (for example, GeneralsOnline\\CustomPref0.ini). POSIX treats those
+	// backslashes as literal filename characters, so normalize them before I/O.
+	std::string nativeFilename = m_filename.str();
+	for (char& character : nativeFilename)
+	{
+		if (character == '\\\\')
+			character = '/';
+	}
+	m_filename = nativeFilename.c_str();
+#endif
+
 	FILE *fp = fopen(m_filename.str(), "r");
 	if (fp)
 	{
@@ -154,6 +169,18 @@ Bool UserPreferences::write()
 {
 	if (m_filename.isEmpty())
 		return false;
+
+	// Some preferences live in subdirectories (GeneralsOnline). Ensure the
+	// parent exists before opening the file, including on a fresh iOS install.
+	std::filesystem::path preferencePath(m_filename.str());
+	std::error_code directoryError;
+	const std::filesystem::path parentDirectory = preferencePath.parent_path();
+	if (!parentDirectory.empty())
+	{
+		std::filesystem::create_directories(parentDirectory, directoryError);
+		if (directoryError)
+			return false;
+	}
 
 	FILE *fp = fopen(m_filename.str(), "w");
 	if (fp)
