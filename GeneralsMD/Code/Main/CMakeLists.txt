@@ -42,7 +42,13 @@ endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_sources(z_generals PRIVATE IOSLauncher.mm)
-    set_source_files_properties(IOSLauncher.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    # IOSLauncher uses ARC, while the target's shared Objective-C++ PCH is
+    # generated without ARC. Skip that PCH for this file to avoid mixing
+    # incompatible ARC settings when compiling the launcher.
+    set_source_files_properties(IOSLauncher.mm PROPERTIES
+        COMPILE_OPTIONS "-fobjc-arc"
+        SKIP_PRECOMPILE_HEADERS ON
+    )
     target_link_libraries(z_generals PRIVATE "-framework UIKit" "-framework UniformTypeIdentifiers")
 endif()
 
@@ -101,7 +107,7 @@ if(MSVC)
 endif()
 
 # Strip debug symbols to separate file for MinGW Release builds
-# This creates generalszh${RTS_BUILD_OUTPUT_SUFFIX}.exe.debug (similar to MSVC .pdb files)
+# This creates generalszh${RTS_BUILD_OUTPUT_SUFFIX}.exe.debug (similar to MinGW .pdb files)
 if(MINGW AND COMMAND add_debug_strip_target)
     add_debug_strip_target(z_generals)
 endif()
