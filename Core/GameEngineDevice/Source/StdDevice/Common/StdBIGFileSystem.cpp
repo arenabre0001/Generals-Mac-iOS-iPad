@@ -426,24 +426,34 @@ static Bool loadPrimaryGameAssets(TBigFileSystem* fileSystem, AsciiString* loade
 template <typename TBigFileSystem>
 static void loadBaseGeneralsAssetsForZH(TBigFileSystem* fileSystem, const AsciiString& zhAssetDirectory)
 {
+	// Register the base Generals directory as a second loose-file root after its archives load.
+	auto tryLoadBaseDirectory = [fileSystem](const AsciiString& directory, const char* source) -> Bool {
+		if (!tryLoadBaseDirectory( directory, source)) {
+			return FALSE;
+		}
+		if (TheLocalFileSystem != nullptr && directory.isNotEmpty()) {
+			TheLocalFileSystem->setAssetRootPath(directory);
+		}
+		return TRUE;
+	};
 	// GeneralsX @feature GitHubCopilot 16/03/2026 Resolve base Generals asset directory for ZH by ENV > INI > default.
 	const char* baseEnvValue = getenv(kBaseGeneralsAssetEnv);
 	if (baseEnvValue != nullptr && baseEnvValue[0] != '\0') {
-		if (tryLoadBigFiles(fileSystem, AsciiString(baseEnvValue), "env-generals")) {
+		if (tryLoadBaseDirectory( AsciiString(baseEnvValue), "env-generals")) {
 			return;
 		}
 	}
 
 	const char* compatibilityBaseEnvValue = getenv("GENERALSX_GENERALS_ASSET_PATH");
 	if (compatibilityBaseEnvValue != nullptr && compatibilityBaseEnvValue[0] != '\0') {
-		if (tryLoadBigFiles(fileSystem, AsciiString(compatibilityBaseEnvValue), "env-generals-compat")) {
+		if (tryLoadBaseDirectory( AsciiString(compatibilityBaseEnvValue), "env-generals-compat")) {
 			return;
 		}
 	}
 
 	const char* legacyGeneralsEnvValue = getenv("CNC_GENERALS_INSTALLPATH");
 	if (legacyGeneralsEnvValue != nullptr && legacyGeneralsEnvValue[0] != '\0') {
-		if (tryLoadBigFiles(fileSystem, AsciiString(legacyGeneralsEnvValue), "legacy-env-generals")) {
+		if (tryLoadBaseDirectory( AsciiString(legacyGeneralsEnvValue), "legacy-env-generals")) {
 			return;
 		}
 	}
@@ -453,27 +463,27 @@ static void loadBaseGeneralsAssetsForZH(TBigFileSystem* fileSystem, const AsciiS
 
 	AsciiString iniPath;
 	if (tryResolveFromIni(exeDirectory, kBaseGeneralsAssetIniKey, iniPath)) {
-		if (tryLoadBigFiles(fileSystem, iniPath, "ini-generals")) {
+		if (tryLoadBaseDirectory( iniPath, "ini-generals")) {
 			return;
 		}
 	}
 
 	AsciiString installPath;
 	GetStringFromGeneralsRegistry("", "InstallPath", installPath);
-	if (tryLoadBigFiles(fileSystem, installPath, "default-registry-generals")) {
+	if (tryLoadBaseDirectory( installPath, "default-registry-generals")) {
 		return;
 	}
 
 	if (zhAssetDirectory.isNotEmpty()) {
 		AsciiString siblingGenerals = zhAssetDirectory;
 		siblingGenerals.concat("/../Generals");
-		if (tryLoadBigFiles(fileSystem, siblingGenerals, "default-sibling-generals")) {
+		if (tryLoadBaseDirectory( siblingGenerals, "default-sibling-generals")) {
 			return;
 		}
 
 		AsciiString steamGenerals = zhAssetDirectory;
 		steamGenerals.concat("/ZH_Generals");
-		if (tryLoadBigFiles(fileSystem, steamGenerals, "default-zh-generals")) {
+		if (tryLoadBaseDirectory( steamGenerals, "default-zh-generals")) {
 			return;
 		}
 	}
