@@ -339,10 +339,17 @@ void StdLocalFileSystem::getFileListInDirectory(const AsciiString& currentDirect
 			std::string filenameStr = iter->path().filename().string();
 			if(iter->is_directory() &&
 				(strcmp(filenameStr.c_str(), ".") != 0 && strcmp(filenameStr.c_str(), "..") != 0)) {
-				AsciiString tempsearchstr(filenameStr.c_str());
+				// Preserve the complete parent path while descending. The previous
+				// implementation passed only the child name, which caused nested
+				// folders to be searched relative to the process working directory.
+				std::string childDirectory = fixedDirectory;
+				if (!childDirectory.empty() && childDirectory.back() != '/') {
+					childDirectory += '/';
+				}
+				childDirectory += filenameStr;
 
-				// recursively add files in subdirectories if required.
-				getFileListInDirectory(tempsearchstr, originalDirectory, searchName, filenameList, searchSubdirectories);
+				// Recursively add files in this subdirectory and all descendants.
+				getFileListInDirectory(AsciiString(childDirectory.c_str()), "", searchName, filenameList, searchSubdirectories);
 			}
 
 			iter++;
