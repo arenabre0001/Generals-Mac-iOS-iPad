@@ -14,15 +14,25 @@ static id<UIDocumentPickerDelegate> g_pickerDelegate;
 @property(nonatomic, copy) void (^completion)(NSURL *);
 @end
 @implementation GeneralsFolderPickerDelegate
-- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+- (void)finishPicker:(UIDocumentPickerViewController *)picker selectedURL:(NSURL *)url {
     void (^completion)(NSURL *) = self.completion;
     self.completion = nil;
-    if (completion) completion(urls.firstObject);
+
+    // Dismiss only the document picker, never the launcher that presented it.
+    UIViewController *presenter = picker.presentingViewController;
+    if (presenter) {
+        [presenter dismissViewControllerAnimated:YES completion:^{
+            if (completion) completion(url);
+        }];
+    } else if (completion) {
+        completion(url);
+    }
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    [self finishPicker:c selectedURL:urls.firstObject];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)c {
-    void (^completion)(NSURL *) = self.completion;
-    self.completion = nil;
-    if (completion) completion(nil);
+    [self finishPicker:c selectedURL:nil];
 }
 @end
 
@@ -136,8 +146,7 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
                 [g_accessURLs addObject:u]; SaveBookmark(u,key); [self refresh];
             }
         }
-        // UIDocumentPickerViewController dismisses itself after selection or cancellation.
-        // Do not dismiss from the presenter here: a second dismiss can close the launcher.
+        // The delegate explicitly dismisses only the picker before this callback runs.
     };
     [self presentViewController:p animated:YES completion:nil];
 }
