@@ -74,15 +74,21 @@ static NSURL *GXActiveSecurityScopedFolder = nil;
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:stack];
 
+    NSLayoutConstraint *responsiveWidth =
+        [stack.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.72];
+    responsiveWidth.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
         [stack.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [stack.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
         [stack.widthAnchor constraintLessThanOrEqualToConstant:520],
-        [stack.widthAnchor constraintEqualToAnchor:self.view.widthAnchor multiplier:0.72],
+        responsiveWidth,
         [baseButton.heightAnchor constraintEqualToConstant:54],
         [zeroButton.heightAnchor constraintEqualToConstant:54],
         [playButton.heightAnchor constraintEqualToConstant:62]
     ]];
+    // Keep the responsive width constraint from conflicting with the iPad's
+    // maximum launcher width on wide landscape displays.
+    stack.constraints.lastObject.priority = UILayoutPriorityDefaultHigh;
 
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSString *baseName = [defaults stringForKey:@"GXBaseGameFolderName"];
@@ -167,6 +173,7 @@ static NSURL *GXActiveSecurityScopedFolder = nil;
     }
     [defaults synchronize];
 
+    self.activeMode = self.pickerMode;
     NSUInteger bigCount = [self countBigArchivesInFolder:folderURL];
     self.modStatusLabel.text = [NSString stringWithFormat:@"BIG archives detected: %lu (mod candidates; not auto-enabled)", (unsigned long)bigCount];
 
