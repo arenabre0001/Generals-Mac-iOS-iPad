@@ -83,9 +83,10 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
 }
 - (void)viewDidLoad {
     [super viewDidLoad]; self.view.backgroundColor=[UIColor colorWithRed:.055 green:.067 blue:.055 alpha:1];
-    UIStackView *root=[UIStackView new]; root.axis=UILayoutConstraintAxisVertical; root.alignment=UIStackViewAlignmentFill; root.spacing=9; root.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:root];
-    UIView *top=[UIView new]; [root addArrangedSubview:top]; [top.heightAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.heightAnchor multiplier:.07].active=YES;
+    UIStackView *root=[UIStackView new]; root.axis=UILayoutConstraintAxisVertical; root.alignment=UIStackViewAlignmentFill; root.spacing=5; root.translatesAutoresizingMaskIntoConstraints=NO; [self.view addSubview:root];
+    UIView *top=[UIView new]; [root addArrangedSubview:top]; [top.heightAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.heightAnchor multiplier:.03].active=YES;
     UILabel *head=[self label:@"GENERALS X  /  GAME DATA" size:13 color:self.gold]; head.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:head];
+    UIView *cardTopGap=[UIView new]; [root addArrangedSubview:cardTopGap]; [cardTopGap.heightAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.heightAnchor multiplier:.08].active=YES;
     UIStackView *cards=[UIStackView new]; cards.axis=UILayoutConstraintAxisHorizontal; cards.distribution=UIStackViewDistributionFillEqually; cards.spacing=14; [root addArrangedSubview:cards];
     [cards addArrangedSubview:[self button:@"OPEN BASE GAME" action:@selector(openBase)]];
     [cards addArrangedSubview:[self button:@"OPEN FILE GAME (ZH)" action:@selector(openZH)]];
@@ -95,11 +96,11 @@ static UIViewController *TopVC(UIViewController *v) { while (v.presentedViewCont
     UILabel *saveHead=[self label:@"PATH DIREKTORI SAVE GAME" size:11 color:self.gold]; saveHead.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:saveHead];
     UILabel *savePath=[self label:SaveDirectory() size:10 color:[UIColor colorWithWhite:.78 alpha:1]]; savePath.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:savePath];
     self.status=[self label:@"" size:12 color:[UIColor colorWithRed:1 green:.61 blue:.18 alpha:1]]; self.status.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:self.status];
-    UIView *gap=[UIView new]; [root addArrangedSubview:gap]; [gap.heightAnchor constraintGreaterThanOrEqualToConstant:18].active=YES;
-    self.start=[self button:@"START GAME" action:@selector(startGame)]; self.start.backgroundColor=[UIColor colorWithRed:.34 green:.39 blue:.20 alpha:1]; [root addArrangedSubview:self.start]; [self.start.heightAnchor constraintGreaterThanOrEqualToConstant:52].active=YES;
+    UIView *gap=[UIView new]; [root addArrangedSubview:gap]; [gap.heightAnchor constraintGreaterThanOrEqualToConstant:8].active=YES;
+    self.start=[self button:@"START GAME" action:@selector(startGame)]; self.start.backgroundColor=[UIColor colorWithRed:.34 green:.39 blue:.20 alpha:1]; [root addArrangedSubview:self.start]; [self.start.heightAnchor constraintGreaterThanOrEqualToConstant:48].active=YES;
     UILabel *mark=[self label:@"Original Port by ammaarreshi" size:9 color:[UIColor colorWithWhite:.55 alpha:1]]; mark.textAlignment=NSTextAlignmentCenter; [root addArrangedSubview:mark];
     UILayoutGuide *safe=self.view.safeAreaLayoutGuide;
-    [NSLayoutConstraint activateConstraints:@[[root.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:22],[root.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-22],[root.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],[root.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],[cards.heightAnchor constraintGreaterThanOrEqualToConstant:76],[paths.heightAnchor constraintGreaterThanOrEqualToConstant:32]]];
+    [NSLayoutConstraint activateConstraints:@[[root.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:22],[root.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-22],[root.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],[root.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],[cards.heightAnchor constraintGreaterThanOrEqualToConstant:64],[paths.heightAnchor constraintGreaterThanOrEqualToConstant:30]]];
     self.baseFolder=RestoreFolder(kBaseKey); self.zhFolder=RestoreFolder(kZHKey); [self refresh];
 }
 - (void)pick:(NSString *)key {
