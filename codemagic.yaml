@@ -1,4 +1,3 @@
-
 workflows:
   generals-ios-unsigned:
     name: Generals iOS Dev IPA Unsigned
@@ -11,129 +10,88 @@ workflows:
         VULKAN_VERSION: "1.4.350.0"
 
     scripts:
-
       # 1. Install build tools
-      - name: Install build tools
+      - name: Install Build Tools
         script: |
           set -euo pipefail
 
+          brew update
           brew install cmake ninja meson pkgconf glslang xcodegen
-
-          echo "Checking build tools..."
-          cmake --version
-          ninja --version
-          meson --version
-          xcodebuild -version
-
-          command -v clang
-          command -v clang++
 
       # 2. Setup vcpkg
       - name: Setup vcpkg
         script: |
           set -euo pipefail
 
-          export VCPKG_ROOT="$HOME/vcpkg"
-
-          if [ ! -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
-            rm -rf "$VCPKG_ROOT"
-            git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
-            "$VCPKG_ROOT/bootstrap-vcpkg.sh"
+          if [ ! -d "$HOME/vcpkg" ]; then
+            git clone https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
           fi
 
-          test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+          cd "$HOME/vcpkg"
 
-          echo "VCPKG_ROOT=$VCPKG_ROOT" >> "$CM_ENV"
+          ./bootstrap-vcpkg.sh -disableMetrics
 
-          echo "vcpkg ready."
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> "$CM_ENV"
 
-      # 3. Download and install Vulkan SDK
+      # 3. Install Vulkan SDK
       - name: Install Vulkan SDK
         script: |
           set -euo pipefail
 
-          VERSION="$VULKAN_VERSION"
-          WORK="$CM_BUILD_DIR/vulkan-installer"
-          SDK_ROOT="$HOME/VulkanSDK/$VERSION"
-          ZIP="$WORK/vulkansdk-macos-$VERSION.zip"
+          SDK_DMG="/tmp/vulkan-sdk.dmg"
+          SDK_MOUNT="/Volumes/VulkanSDK"
 
-          mkdir -p "$WORK"
-          mkdir -p "$HOME/VulkanSDK"
+          curl -L --fail \
+            "https://sdk.lunarg.com/sdk/download/${VULKAN_VERSION}/mac/vulkansdk-macos-${VULKAN_VERSION}.dmg" \
+            -o "$SDK_DMG"
 
-          echo "Downloading Vulkan SDK $VERSION..."
+          mkdir -p "$SDK_MOUNT"
 
-          curl -L --fail --retry 3 \
-            "https://sdk.lunarg.com/sdk/download/$VERSION/mac/vulkansdk-macos-$VERSION.zip" \
-            -o "$ZIP"
+          hdiutil attach "$SDK_DMG" \
+            -nobrowse \
+            -mountpoint "$SDK_MOUNT"
 
-          echo "Extracting Vulkan SDK..."
-          unzip -q "$ZIP" -d "$WORK"
+          INSTALLER="$SDK_MOUNT/InstallVulkan.app/Contents/MacOS/InstallVulkan"
 
-          APP="$(find "$WORK" -maxdepth 5 -type d \
-            -iname "vulkansdk-macos-$VERSION.app" \
-            -print -quit)"
-
-          if [ -z "$APP" ]; then
-            echo "ERROR: Vulkan installer app not found."
-            find "$WORK" -maxdepth 4 -print
+          if [ ! -x "$INSTALLER" ]; then
+            echo "ERROR: Vulkan SDK installer not found."
             exit 1
           fi
-
-          INSTALLER="$(find "$APP/Contents/MacOS" \
-            -maxdepth 1 -type f -print -quit)"
-
-          if [ -z "$INSTALLER" ]; then
-            echo "ERROR: Vulkan installer executable missing."
-            exit 1
-          fi
-
-          chmod +x "$INSTALLER"
-
-          echo "Installing Vulkan core and iOS components..."
 
           "$INSTALLER" \
-            --root "$SDK_ROOT" \
+            --root "$HOME/VulkanSDK/$VULKAN_VERSION" \
             --accept-licenses \
             --default-answer \
             --confirm-command \
-            install \
-            com.lunarg.vulkan.core \
-            com.lunarg.vulkan.ios \
-            copy_only=1
+            install
 
-          echo "VULKAN_SDK=$SDK_ROOT/macOS" >> "$CM_ENV"
+          hdiutil detach "$SDK_MOUNT"
 
-          echo "Vulkan SDK installation finished."
+          echo "VULKAN_SDK=$HOME/VulkanSDK/$VULKAN_VERSION/macOS" >> "$CM_ENV"
 
       # 4. Verify Vulkan SDK
       - name: Verify Vulkan SDK
         script: |
           set -euo pipefail
 
-          SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
+          export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
-          echo "Checking Vulkan headers..."
+          echo "Checking Vulkan SDK..."
 
-          if [ ! -f "$SDK/include/vulkan/vulkan.h" ]; then
+          if [ ! -f "$VULKAN_SDK/include/vulkan/vulkan.h" ]; then
             echo "ERROR: Vulkan headers not found."
-            find "$HOME/VulkanSDK" -name vulkan.h -print
             exit 1
           fi
 
-          echo "Checking iOS MoltenVK..."
-
-          if [ ! -f "$SDK/lib/MoltenVK.xcframework/ios-arm64/libMoltenVK.a" ]; then
+          if [ ! -f "$VULKAN_SDK/lib/MoltenVK.xcframework/ios-arm64/libMoltenVK.a" ]; then
             echo "ERROR: iOS MoltenVK static library not found."
-            find "$SDK" -iname '*MoltenVK*' -print
             exit 1
           fi
 
-          echo "VULKAN_SDK=$SDK" >> "$CM_ENV"
+          echo "Vulkan SDK verification completed."
 
-          echo "Vulkan SDK verified successfully."
-
-      # 5. Prepare source and dependencies
-      - name: Prepare source
+      # 5. Prepare source
+      - name: Prepare Source
         script: |
           set -euo pipefail
 
@@ -144,31 +102,59 @@ workflows:
           chmod +x scripts/build/ios/fetch-moltenvk.sh
           chmod +x scripts/build/ios/stage-fonts.sh
 
-          # Store dynamic MoltenVK inside the build workspace.
           export GX_MOLTENVK_ROOT="$CM_BUILD_DIR"
-
-          echo "MoltenVK destination: $GX_MOLTENVK_ROOT"
 
           ./scripts/build/ios/fetch-moltenvk.sh
           ./scripts/build/ios/stage-fonts.sh
 
-          echo "Checking downloaded MoltenVK..."
-
           EXPECTED_MOLTENVK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
 
           if [ ! -d "$EXPECTED_MOLTENVK" ]; then
-            echo "ERROR: MoltenVK download did not create expected framework."
-            find "$CM_BUILD_DIR/MoltenVK" -iname '*MoltenVK*' -print || true
+            echo "ERROR: Dynamic MoltenVK framework not found."
             exit 1
           fi
 
-          echo "MoltenVK successfully staged:"
-          echo "$EXPECTED_MOLTENVK"
+          echo "MoltenVK framework verified."
 
-          echo "Source preparation completed."
+          # Configure SDL3_image to produce a shared library.
+          python3 - <<'PY'
+          from pathlib import Path
 
-      # 6. Configure Generals
-      - name: Configure Generals
+          path = Path("cmake/sdl3.cmake")
+          source = path.read_text()
+
+          needle = "    FetchContent_MakeAvailable(SDL3_image)"
+
+          if source.count(needle) != 1:
+              raise SystemExit(
+                  "ERROR: SDL3_image FetchContent call not found exactly once."
+              )
+
+          replacement = """    # Force SDL3_image itself to build as a shared library.
+              if(DEFINED BUILD_SHARED_LIBS)
+                  set(_GX_HAD_BUILD_SHARED_LIBS TRUE)
+                  set(_GX_SAVED_BUILD_SHARED_LIBS "${BUILD_SHARED_LIBS}")
+              else()
+                  set(_GX_HAD_BUILD_SHARED_LIBS FALSE)
+              endif()
+
+              set(BUILD_SHARED_LIBS ON)
+              FetchContent_MakeAvailable(SDL3_image)
+
+              if(_GX_HAD_BUILD_SHARED_LIBS)
+                  set(BUILD_SHARED_LIBS "${_GX_SAVED_BUILD_SHARED_LIBS}")
+              else()
+                  unset(BUILD_SHARED_LIBS)
+              endif()"""
+
+          source = source.replace(needle, replacement, 1)
+          path.write_text(source)
+
+          print("SDL3_image shared-library configuration applied.")
+          PY
+
+      # 6. Configure iOS build
+      - name: Configure iOS Build
         script: |
           set -euo pipefail
 
@@ -178,42 +164,9 @@ workflows:
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
           export VCPKG_BINARY_SOURCES=clear
 
-          test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-          test -f "$VULKAN_SDK/include/vulkan/vulkan.h"
-
-          command -v ninja
-          command -v clang
-          command -v clang++
-
-          echo "Preparing iOS vcpkg triplet..."
-
-          TRIPLET_FILE="$CM_BUILD_DIR/cmake/triplets/arm64-ios.cmake"
-
-          if [ ! -f "$TRIPLET_FILE" ]; then
-            TRIPLET_FILE="$(find "$CM_BUILD_DIR" \
-              -type f -name arm64-ios.cmake -print -quit)"
-          fi
-
-          if [ -z "$TRIPLET_FILE" ] || [ ! -f "$TRIPLET_FILE" ]; then
-            echo "ERROR: arm64-ios.cmake not found."
-            find "$CM_BUILD_DIR" -name arm64-ios.cmake -print
-            exit 1
-          fi
-
-          if ! grep -q 'VCPKG_OSX_SYSROOT' "$TRIPLET_FILE"; then
-            printf '\nset(VCPKG_OSX_SYSROOT iphoneos)\n' >> "$TRIPLET_FILE"
-          fi
-
-          echo "Using triplet: $TRIPLET_FILE"
-          cat "$TRIPLET_FILE"
-
-          echo "Configuring iOS Vulkan build..."
-
-          rm -rf build/ios-vulkan
-
           cmake --preset ios-vulkan
 
-          echo "CMake configuration completed."
+          echo "iOS CMake configuration completed."
 
       # 7. Compile Generals engine
       - name: Compile Generals Engine
@@ -240,26 +193,20 @@ workflows:
             --target SDL3_image-shared \
             --parallel 4
 
-          echo "Searching for SDL3_image runtime..."
+          echo "Searching for SDL3_image dylib..."
 
-          SDL3_IMAGE_LIB="$(find "$CM_BUILD_DIR/build/ios-vulkan" \
+          SDL3_IMAGE="$(find build/ios-vulkan \
             -type f \
-            -name 'libSDL3_image*.dylib' \
+            -name "libSDL3_image.0.dylib" \
             -print -quit)"
 
-          if [ -z "$SDL3_IMAGE_LIB" ]; then
-            echo "ERROR: SDL3_image shared library was not generated."
-
-            find "$CM_BUILD_DIR/build/ios-vulkan" \
-              -iname '*SDL3*image*' -print || true
-
+          if [ -z "$SDL3_IMAGE" ]; then
+            echo "ERROR: libSDL3_image.0.dylib was not generated."
+            find build/ios-vulkan -iname '*sdl3*image*' -print
             exit 1
           fi
 
-          echo "SDL3_image library generated:"
-          echo "$SDL3_IMAGE_LIB"
-
-          echo "SDL3_image runtime build completed."
+          echo "SDL3_image found: $SDL3_IMAGE"
 
       # 9. Package unsigned IPA
       - name: Package Unsigned IPA
@@ -268,29 +215,16 @@ workflows:
 
           cd "$CM_BUILD_DIR"
 
-          export VCPKG_ROOT="$HOME/vcpkg"
-          export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
-
           echo "Locating dynamic MoltenVK framework..."
 
-          MOLTENVK_FRAMEWORK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
+          GX_MOLTENVK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
 
-          if [ ! -d "$MOLTENVK_FRAMEWORK" ]; then
-            echo "Expected path not found. Searching workspace..."
-
-            MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR/MoltenVK" \
-              -type d \
-              -path '*/ios-arm64/MoltenVK.framework' \
-              -print -quit)"
-          fi
-
-          if [ -z "$MOLTENVK_FRAMEWORK" ] || [ ! -d "$MOLTENVK_FRAMEWORK" ]; then
+          if [ ! -d "$GX_MOLTENVK" ]; then
             echo "ERROR: Dynamic MoltenVK framework not found."
-            find "$CM_BUILD_DIR" -iname '*MoltenVK*' -print || true
             exit 1
           fi
 
-          export GX_MOLTENVK="$MOLTENVK_FRAMEWORK"
+          export GX_MOLTENVK
 
           echo "Found MoltenVK:"
           echo "$GX_MOLTENVK"
@@ -298,32 +232,33 @@ workflows:
           echo ""
           echo "===== CHECK REQUIRED RUNTIME LIBRARIES ====="
 
-          for name in \
-            libdxvk_d3d8.0.dylib \
-            libdxvk_d3d9.0.dylib \
-            libSDL3.0.dylib \
-            libSDL3_image.0.dylib \
-            libopenal.1.24.2.dylib
-          do
+          REQUIRED_LIBS=(
+            "libdxvk_d3d8.0.dylib"
+            "libdxvk_d3d9.0.dylib"
+            "libSDL3.0.dylib"
+            "libSDL3_image.0.dylib"
+            "libopenal.1.24.2.dylib"
+          )
+
+          for LIB in "${REQUIRED_LIBS[@]}"; do
             echo ""
-            echo "Checking: $name"
+            echo "Checking: $LIB"
 
-            FOUND="$(find "$CM_BUILD_DIR/build/ios-vulkan" \
-              -type f -name "$name" -print -quit)"
+            FOUND="$(find build/ios-vulkan \
+              -type f \
+              -name "$LIB" \
+              -print -quit)"
 
-            if [ -n "$FOUND" ]; then
-              echo "FOUND: $FOUND"
-            else
-              echo "MISSING: $name"
+            if [ -z "$FOUND" ]; then
+              echo "ERROR: $LIB is missing."
               exit 1
             fi
+
+            echo "FOUND: $FOUND"
           done
 
           echo ""
-          echo "===== END RUNTIME LIBRARY CHECK ====="
-
-          echo ""
-          echo "Packaging unsigned IPA..."
+          echo "===== ALL RUNTIME LIBRARIES FOUND ====="
 
           chmod +x scripts/build/ios/package-ios-unsigned.sh
 
