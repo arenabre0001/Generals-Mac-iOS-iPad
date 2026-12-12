@@ -18,6 +18,7 @@ workflows:
           set -euo pipefail
 
           brew install cmake ninja meson pkgconf glslang xcodegen
+
           echo "Checking build tools..."
           cmake --version
           ninja --version
@@ -37,7 +38,6 @@ workflows:
           if [ ! -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" ]; then
             rm -rf "$VCPKG_ROOT"
             git clone https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
-
             "$VCPKG_ROOT/bootstrap-vcpkg.sh"
           fi
 
@@ -51,6 +51,7 @@ workflows:
       - name: Install Vulkan SDK
         script: |
           set -euo pipefail
+
           VERSION="$VULKAN_VERSION"
           WORK="$CM_BUILD_DIR/vulkan-installer"
           SDK_ROOT="$HOME/VulkanSDK/$VERSION"
@@ -80,6 +81,7 @@ workflows:
 
           INSTALLER="$(find "$APP/Contents/MacOS" \
             -maxdepth 1 -type f -print -quit)"
+
           if [ -z "$INSTALLER" ]; then
             echo "ERROR: Vulkan installer executable missing."
             exit 1
@@ -111,6 +113,7 @@ workflows:
           SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
 
           echo "Checking Vulkan headers..."
+
           if [ ! -f "$SDK/include/vulkan/vulkan.h" ]; then
             echo "ERROR: Vulkan headers not found."
             find "$HOME/VulkanSDK" -name vulkan.h -print
@@ -141,24 +144,8 @@ workflows:
           chmod +x scripts/build/ios/fetch-moltenvk.sh
           chmod +x scripts/build/ios/stage-fonts.sh
 
-          # Store MoltenVK inside the project directory
-          export GX_MOLTENVK_ROOT="$CM_BUILD_DIR"
-
           ./scripts/build/ios/fetch-moltenvk.sh
           ./scripts/build/ios/stage-fonts.sh
-
-          echo "Checking downloaded MoltenVK framework..."
-
-          MOLTENVK_FRAMEWORK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
-
-          if [ ! -d "$MOLTENVK_FRAMEWORK" ]; then
-            echo "ERROR: MoltenVK framework was not staged."
-            find "$CM_BUILD_DIR" -iname '*MoltenVK*' -print
-            exit 1
-          fi
-
-          echo "MoltenVK found:"
-          echo "$MOLTENVK_FRAMEWORK"
 
           echo "Source preparation completed."
 
@@ -171,19 +158,7 @@ workflows:
 
           export VCPKG_ROOT="$HOME/vcpkg"
           export VULKAN_SDK="$HOME/VulkanSDK/$VULKAN_VERSION/macOS"
-
-          # Disable vcpkg binary cache.
-          # Force dependencies to be built for the current iOS target.
           export VCPKG_BINARY_SOURCES=clear
-
-          TRIPLET="$CM_BUILD_DIR/cmake/triplets/arm64-ios.cmake"
-
-          test -f "$TRIPLET"
-
-          if ! grep -q 'VCPKG_OSX_SYSROOT' "$TRIPLET"; then
-            echo "Adding iPhoneOS SDK to vcpkg triplet..."
-            printf '\nset(VCPKG_OSX_SYSROOT iphoneos)\n' >> "$TRIPLET"
-          fi
 
           test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           test -f "$VULKAN_SDK/include/vulkan/vulkan.h"
@@ -192,33 +167,37 @@ workflows:
           command -v clang
           command -v clang++
 
-          echo "VCPKG_ROOT=$VCPKG_ROOT"
-          echo "VULKAN_SDK=$VULKAN_SDK"
-          echo "VCPKG_BINARY_SOURCES=$VCPKG_BINARY_SOURCES"
+          echo "Preparing iOS vcpkg triplet..."
 
-          echo "Configuring clean iOS Vulkan build..."
+          TRIPLET_FILE="$CM_BUILD_DIR/cmake/triplets/arm64-ios.cmake"
+
+          if [ ! -f "$TRIPLET_FILE" ]; then
+            TRIPLET_FILE="$(find "$CM_BUILD_DIR" \
+              -type f -name arm64-ios.cmake -print -quit)"
+          fi
+
+          if [ -z "$TRIPLET_FILE" ] || [ ! -f "$TRIPLET_FILE" ]; then
+            echo "ERROR: arm64-ios.cmake not found."
+            find "$CM_BUILD_DIR" -name arm64-ios.cmake -print
+            exit 1
+          fi
+
+          if ! grep -q 'VCPKG_OSX_SYSROOT' "$TRIPLET_FILE"; then
+            printf '\nset(VCPKG_OSX_SYSROOT iphoneos)\n' >> "$TRIPLET_FILE"
+          fi
+
+          echo "Using triplet: $TRIPLET_FILE"
+          cat "$TRIPLET_FILE"
+
+          echo "Configuring iOS Vulkan build..."
 
           rm -rf build/ios-vulkan
 
           cmake --preset ios-vulkan
 
-          echo "===== CMAKE TARGET CONFIGURATION ====="
-
-          grep -E \
-            '^(CMAKE_SYSTEM_NAME|CMAKE_OSX_SYSROOT|CMAKE_OSX_ARCHITECTURES|VCPKG_TARGET_TRIPLET|VCPKG_OVERLAY_TRIPLETS):' \
-            build/ios-vulkan/CMakeCache.txt || true
-
-          echo "===== FREETYPE LIBRARY ====="
-
-          find build/ios-vulkan -name 'libfreetype.a' -print
-
-          echo "===== FREETYPE BUILD FILES ====="
-
-          find build/ios-vulkan -iname '*freetype*' -print
-
           echo "CMake configuration completed."
 
-      # 7. Compile Generals Engine
+      # 7. Compile Generals engine
       - name: Compile Generals Engine
         script: |
           set -euo pipefail
@@ -228,7 +207,6 @@ workflows:
           cmake --build build/ios-vulkan \
             --target z_generals \
             --parallel 4
-
           echo "Generals engine compilation completed."
 
       # 8. Package unsigned IPA
@@ -243,11 +221,13 @@ workflows:
 
           echo "Locating dynamic MoltenVK framework..."
 
-          MOLTENVK_FRAMEWORK="$CM_BUILD_DIR/MoltenVK/MoltenVK/dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework"
+          MOLTENVK_FRAMEWORK="$(find "$CM_BUILD_DIR" \
+            -type d \
+            -path '*/ios-arm64/MoltenVK.framework' \
+            -print -quit)"
 
-          if [ ! -d "$MOLTENVK_FRAMEWORK" ]; then
+          if [ -z "$MOLTENVK_FRAMEWORK" ]; then
             echo "ERROR: Dynamic MoltenVK framework not found."
-            echo "Searching for MoltenVK files..."
             find "$CM_BUILD_DIR" -iname '*MoltenVK*' -print
             exit 1
           fi
@@ -257,6 +237,33 @@ workflows:
           echo "Found MoltenVK:"
           echo "$GX_MOLTENVK"
 
+          echo ""
+          echo "===== CHECK REQUIRED RUNTIME LIBRARIES ====="
+
+          for name in \
+            libdxvk_d3d8.0.dylib \
+            libdxvk_d3d9.0.dylib \
+            libSDL3.0.dylib \
+            libSDL3_image.0.dylib \
+            libopenal.1.24.2.dylib
+          do
+            echo ""
+            echo "Checking: $name"
+
+            FOUND="$(find "$CM_BUILD_DIR/build/ios-vulkan" \
+              -type f -name "$name" -print -quit)"
+
+            if [ -n "$FOUND" ]; then
+              echo "FOUND: $FOUND"
+            else
+              echo "MISSING: $name"
+            fi
+          done
+
+          echo ""
+          echo "===== END RUNTIME LIBRARY CHECK ====="
+
+          echo ""
           echo "Packaging unsigned IPA..."
 
           chmod +x scripts/build/ios/package-ios-unsigned.sh
