@@ -40,6 +40,12 @@ if(SAGE_USE_SDL3)
     target_link_libraries(z_generals PRIVATE sdl3lib)
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(z_generals PRIVATE IOSLauncher.mm)
+    set_source_files_properties(IOSLauncher.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(z_generals PRIVATE "-framework UIKit" "-framework UniformTypeIdentifiers")
+endif()
+
 # TODO Originally referred to build host and user, replace with git info perhaps?
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GeneratedVersion.h
 "#pragma once

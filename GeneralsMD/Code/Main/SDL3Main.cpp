@@ -38,6 +38,7 @@
 // On iOS, SDL renames main() to SDL_main and provides its own UIApplicationMain
 // bootstrap; the app lifecycle (suspend/resume, window) is owned by SDL.
 #include <SDL3/SDL_main.h>
+extern "C" bool GeneralsIOSRunLauncher(SDL_Window *sdlWindow);
 #include <cerrno>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -543,10 +544,18 @@ int main(int argc, char* argv[])
 #endif
 		}
 
-		// Call cross-platform game entry point
-		exitcode = GameMain();
-
-		fprintf(stderr, "INFO: GameMain() returned with code %d\n", exitcode);
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+		// Finish native folder selection before the engine reads game assets.
+		if (!GeneralsIOSRunLauncher(TheSDL3Window)) {
+			fprintf(stderr, "INFO: iOS launcher cancelled; game startup skipped\n");
+			exitcode = 0;
+		} else
+#endif
+		{
+			// Call cross-platform game entry point exactly once.
+			exitcode = GameMain();
+			fprintf(stderr, "INFO: GameMain() returned with code %d\n", exitcode);
+		}
 
 	} catch (const std::exception& e) {
 		fprintf(stderr, "FATAL: Unhandled exception in main(): %s\n", e.what());
